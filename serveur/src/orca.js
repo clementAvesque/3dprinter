@@ -19,6 +19,7 @@ const { echelonnerStl } = require('./stl');
 // Le noyau fait la découpe elle-même, sans base ni volume : il tourne ici, ou sur une machine de découpe
 // allumée à la demande (orca-noyau.js).
 const { creerNoyau, ErreurDecoupe, contourPour } = require('./orca-noyau');
+const { creerMachines } = require('./machines-fly');
 
 const fichiersDevis = (dossier, id) => ({
   gcode: path.join(dossier, `devis-${id}.gcode.gz`),
@@ -84,6 +85,11 @@ function creerDecoupeur({ config, db, calculerPrix, quandEchec }) {
   let occupe = false;
   let arrete = false;
   const noyau = creerNoyau({ commande, delaiMs: O.delaiMs });
+  const M = O.machine || {};
+  const machines = creerMachines({
+    app: M.app, jeton: M.jeton, secret: M.secret, region: M.region, image: M.image, port: M.port,
+    taille: { cpu_kind: 'performance', cpus: M.cpus, memory_mb: M.memoireMo },
+  });
 
   async function decouper(devis) {
     const imp = q.imprimante.get(devis.imprimante_id);
@@ -115,7 +121,26 @@ function creerDecoupeur({ config, db, calculerPrix, quandEchec }) {
         filament: lire('filament'),
       };
 
-      const { gcode } = await noyau.decouperPlateau({ pieces, profils: jeu, dossier });
+      // Au-delà du seuil, la découpe part sur une machine à coeur dédié allumée pour l'occasion : sur un
+      // vCPU partagé, Orca démarre à 99 % d'un coeur puis se fait brider jusqu'à 21 % en une dizaine de
+      // minutes, et une grosse pièce n'aboutit jamais. Facturée à la seconde, elle coûte moins d'un centime.
+      const decoupe = (n) => n.decouperPlateau({ pieces, profils: jeu, dossier });
+      const triangles = q.triangles.get(devis.id).n;
+      let gcode;
+      if (machines.actif && M.desTriangles > 0 && triangles >= M.desTriangles) {
+        try {
+          ({ gcode } = await machines.avecMachine(`devis-${devis.id}`, decoupe, { delaiMs: O.delaiMs }));
+        } catch (e) {
+          // panne d'infrastructure uniquement (machine non créée, worker muet) : on retombe sur la découpe
+          // locale, qui vaut ce qu'elle vaut mais reste le comportement d'avant. Un échec de la découpe
+          // elle-même doit remonter tel quel, sinon on brûlerait 40 minutes de CPU à refaire la même erreur.
+          if (!e.infra) throw e;
+          console.warn(`[orca] machine de découpe indisponible (${e.message}) : repli sur la découpe locale`);
+          ({ gcode } = await decoupe(noyau));
+        }
+      } else {
+        ({ gcode } = await decoupe(noyau));
+      }
       const { meta, bin, stats } = await lireGcode(gcode);
       if (!stats.poids_g || !meta.segments) throw new Error('gcode sans extrusion ou sans poids');
       const cibles = fichiersDevis(dossierGcode, devis.id);
@@ -160,6 +185,13 @@ function creerDecoupeur({ config, db, calculerPrix, quandEchec }) {
     } finally {
       occupe = false;
     }
+  }
+
+  // machines de découpe restées allumées (serveur tué en pleine découpe) : elles facturent, on les détruit
+  if (machines.actif) {
+    machines.nettoyerOrphelines()
+      .then((n) => { if (n) console.warn(`[orca] ${n} machine(s) de découpe orpheline(s) détruite(s)`); })
+      .catch((e) => console.error(`[orca] nettoyage des orphelines : ${e.message}`));
   }
 
   const minuteur = setInterval(() => tour(), O.intervalleMs).unref();

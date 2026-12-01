@@ -40,7 +40,12 @@ const DEFAUT = {
   siteClient: '../web_printer_user/front/dist',
   // découpe des devis par OrcaSlicer : commande à lancer (vide = pas de découpe, les devis restent « attente »).
   // Dans l'image Docker : ORCA_CMD="xvfb-run -a /opt/orca/AppRun" (voir Dockerfile)
-  orca: { commande: '', profils: 'orca', delaiMs: 40 * 60e3, intervalleMs: 10e3 },   // CPU partagé de Fly : gros plateaux lents
+  // Machine de découpe à la demande : au-delà de `desTriangles`, la découpe part sur une machine à coeur
+  // dédié allumée pour l'occasion puis détruite (src/machines-fly.js). Inerte tant que `jeton` et `secret`
+  // sont absents : la découpe reste alors locale, exactement comme avant. app/region/image viennent de Fly.
+  orca: { commande: '', profils: 'orca', delaiMs: 40 * 60e3, intervalleMs: 10e3,   // CPU partagé de Fly : gros plateaux lents
+    machine: { app: '', jeton: '', secret: '', region: '', image: '', port: 3001,
+      cpus: 2, memoireMo: 4096, desTriangles: 300000 } },
   // paiement : clés dans les secrets Fly (scripts/stripe_configurer.py) ; vides = paiement désactivé
   stripe: { cleSecrete: '', secretWebhook: '', api: 'https://api.stripe.com', version: '2024-06-20' },
   uploadMaxOctets: 200 * 1024 * 1024,
@@ -103,6 +108,14 @@ function depuisEnv(c, env = process.env) {
   poser(c, 'donnees', env.DONNEES);
   poser(c, 'siteClient', env.SITE_CLIENT);
   poser(c.orca, 'commande', env.ORCA_CMD);
+  poser(c.orca.machine, 'app', env.FLY_APP_NAME);              // fournis par Fly au demarrage
+  poser(c.orca.machine, 'region', env.FLY_REGION);
+  poser(c.orca.machine, 'image', env.FLY_IMAGE_REF);
+  poser(c.orca.machine, 'jeton', env.FLY_API_TOKEN);           // secret : fly secrets, jamais dans fly.toml
+  poser(c.orca.machine, 'secret', env.WORKER_SECRET);          // secret, partage avec le worker
+  poser(c.orca.machine, 'cpus', entier(env.DECOUPE_CPUS));
+  poser(c.orca.machine, 'memoireMo', entier(env.DECOUPE_MEMOIRE_MO));
+  poser(c.orca.machine, 'desTriangles', entier(env.DECOUPE_DES_TRIANGLES));
   poser(c.stripe, 'cleSecrete', env.STRIPE_CLE_SECRETE);        // secrets : fly secrets, jamais dans fly.toml
   poser(c.stripe, 'secretWebhook', env.STRIPE_SECRET_WEBHOOK);
   poser(c.stripe, 'api', env.STRIPE_API);                        // tests : faux Stripe local
