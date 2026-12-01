@@ -13,10 +13,12 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const zlib = require('node:zlib');
-const { spawn } = require('node:child_process');
 const { pipeline } = require('node:stream/promises');
 const { lireGcode } = require('./trajets');
 const { echelonnerStl } = require('./stl');
+// Le noyau fait la découpe elle-même, sans base ni volume : il tourne ici, ou sur une machine de découpe
+// allumée à la demande (orca-noyau.js).
+const { creerNoyau, ErreurDecoupe, contourPour } = require('./orca-noyau');
 
 const fichiersDevis = (dossier, id) => ({
   gcode: path.join(dossier, `devis-${id}.gcode.gz`),
@@ -81,34 +83,7 @@ function creerDecoupeur({ config, db, calculerPrix, quandEchec }) {
 
   let occupe = false;
   let arrete = false;
-  let enfant = null;
-
-  class ErreurDecoupe extends Error {}   // message montré au client
-
-  // Orca est lancé par xvfb-run : on tue tout le groupe de processus, sinon Orca survivrait à son lanceur
-  // et garderait sa mémoire (Linux ; sous Windows, pour les essais locaux, le processus seul)
-  const groupe = process.platform !== 'win32';
-  function tuer() {
-    if (!enfant) return;
-    try {
-      if (groupe) process.kill(-enfant.pid, 'SIGKILL'); else enfant.kill('SIGKILL');
-    } catch { /* déjà fini */ }
-  }
-
-  function lancerOrca(args, dossier) {
-    return new Promise((ok, ko) => {
-      const env = { ...process.env, HOME: dossier, XDG_CONFIG_HOME: path.join(dossier, 'config'), LC_ALL: 'C.UTF-8' };
-      enfant = spawn(commande[0], [...commande.slice(1), ...args], { cwd: dossier, env, stdio: ['ignore', 'pipe', 'pipe'], detached: groupe });
-      let sortie = '';
-      let tropLong = false;
-      const garder = (d) => { sortie = (sortie + d).slice(-4000); };
-      enfant.stdout.on('data', garder);
-      enfant.stderr.on('data', garder);
-      const minuteur = setTimeout(() => { tropLong = true; tuer(); }, O.delaiMs);
-      enfant.on('error', (e) => { clearTimeout(minuteur); enfant = null; ko(e); });
-      enfant.on('close', (code, signal) => { clearTimeout(minuteur); enfant = null; ok({ code, signal, sortie, tropLong }); });
-    });
-  }
+  const noyau = creerNoyau({ commande, delaiMs: O.delaiMs });
 
   async function decouper(devis) {
     const imp = q.imprimante.get(devis.imprimante_id);
@@ -119,50 +94,28 @@ function creerDecoupeur({ config, db, calculerPrix, quandEchec }) {
     await fsp.rm(dossier, { recursive: true, force: true });
     await fsp.mkdir(path.join(dossier, 'sortie'), { recursive: true });
     try {
-      // STL (stockés compressés) -> fichiers temporaires ; une copie par exemplaire demandé
-      const stls = [];
+      // STL stockés compressés -> pièces EN MÉMOIRE, déjà mises à l'échelle. Le noyau ne lit pas le volume :
+      // c'est ce qui permet de le faire tourner sur une machine de découpe à la demande, qui n'y a pas accès.
+      const pieces = [];
       for (const [i, p] of q.pieces.all(devis.id).entries()) {
         if (!p.chemin) throw new ErreurDecoupe(`Le fichier ${p.nom_origine} n'est plus disponible : dépose-le à nouveau.`);
-        const f = path.join(dossier, `piece-${i + 1}.stl`);
-        await pipeline(fs.createReadStream(path.join(config.donnees, p.chemin)), zlib.createGunzip(), fs.createWriteStream(f));
+        let stl = zlib.gunzipSync(fs.readFileSync(path.join(config.donnees, p.chemin)));
         // multiplicateur de taille choisi par le client : la pièce est mise à l'échelle avant Orca
-        if (p.echelle !== 1) fs.writeFileSync(f, echelonnerStl(fs.readFileSync(f), p.echelle));
-        for (let k = 0; k < p.quantite; k++) stls.push(f);
+        if (p.echelle !== 1) stl = echelonnerStl(stl, p.echelle);
+        pieces.push({ nom: `piece-${i + 1}.stl`, stl, quantite: p.quantite });
       }
 
       // profils du devis : seul le remplissage, borné à la création du devis, change. Hauteur de couche, parois et
       // faces viennent du profil (ISO 2768-m, scripts/orca_profils.py) ; couches_surface et proprete_mm des
       // anciens devis sont ignorés, une réimpression suit donc le profil actuel.
       const lire = (nom) => JSON.parse(fs.readFileSync(path.join(profils, `${nom}.json`), 'utf8'));
-      const machine = { ...lire('machine'), thumbnails: '' };         // pas de vignette : pas besoin d'OpenGL
-      const process_ = { ...lire('process'), sparse_infill_density: `${devis.remplissage_pct}%` };
-      const ecrire = (nom, d) => { const f = path.join(dossier, `${nom}.json`); fs.writeFileSync(f, JSON.stringify(d)); return f; };
-      const fm = ecrire('machine', machine), fp = ecrire('process', process_), ff = ecrire('filament', lire('filament'));
+      const jeu = {
+        machine: { ...lire('machine'), thumbnails: '' },        // pas de vignette : pas besoin d'OpenGL
+        process: { ...lire('process'), sparse_infill_density: `${devis.remplissage_pct}%` },
+        filament: lire('filament'),
+      };
 
-      const sortie = path.join(dossier, 'sortie');
-      // --orient 1 : Orca tourne chaque pièce sur la face qui demande le moins de supports (un STL est souvent
-      // exporté dans une position quelconque : pneu jante en l'air, par ex.) ; --arrange 1 : puis il les range
-      const r = await lancerOrca(['--arrange', '1', '--orient', '1', '--slice', '0',
-        '--load-settings', `${fm};${fp}`, '--load-filaments', ff, '--outputdir', sortie, ...stls], dossier);
-      const gcodes = (await fsp.readdir(sortie)).filter((n) => n.toLowerCase().endsWith('.gcode'));
-      if (r.tropLong) throw new ErreurDecoupe('La découpe a pris trop de temps. Essaie avec moins de pièces.');
-      // tué par le système (code 137 = signal 9) : plus de mémoire, même avec la mémoire d'échange
-      if (r.code === 137 || r.signal === 'SIGKILL') {
-        throw new ErreurDecoupe('Ce plateau est trop chargé pour être découpé en une fois : réessaie dans quelques minutes, '
-          + 'ou répartis tes pièces sur plusieurs devis.');
-      }
-      if (gcodes.length > 1) throw new ErreurDecoupe('Tes pièces ne tiennent pas toutes sur un seul plateau : réduis les quantités ou fais plusieurs devis.');
-      // pièce hors du plateau une fois rangée par Orca (bordure, supports) : à corriger par le client, pas une panne
-      if (r.code !== 0 && /not? object is fully inside the print volume|larger than the printable area/i.test(r.sortie)) {
-        throw new ErreurDecoupe('Une pièce est trop grande pour le plateau une fois la bordure et les supports ajoutés : '
-          + 'réduis sa taille (ou le nombre d\'exemplaires) puis refais un devis.');
-      }
-      if (r.code !== 0 || !gcodes.length) {
-        throw new Error(`Orca a échoué (code ${r.code}${r.signal ? `, ${r.signal}` : ''}) : ${r.sortie.trim().split('\n').slice(-8).join(' | ')}`);
-      }
-
-      // aperçu + chiffres, puis gcode compressé
-      const gcode = path.join(sortie, gcodes[0]);
+      const { gcode } = await noyau.decouperPlateau({ pieces, profils: jeu, dossier });
       const { meta, bin, stats } = await lireGcode(gcode);
       if (!stats.poids_g || !meta.segments) throw new Error('gcode sans extrusion ou sans poids');
       const cibles = fichiersDevis(dossierGcode, devis.id);
@@ -224,10 +177,10 @@ function creerDecoupeur({ config, db, calculerPrix, quandEchec }) {
     async arreter() {
       arrete = true;
       clearInterval(minuteur);
-      tuer();
+      await noyau.arreter();
       while (occupe) await new Promise((r) => setTimeout(r, 20));
     },
   };
 }
 
-module.exports = { creerDecoupeur };
+module.exports = { creerDecoupeur, contourPour };
