@@ -18,7 +18,7 @@ const MAJ = '2 décembre 2026';
     <h2>1. Éditeur du site</h2>
     <p>
       Clément AVESQUE, entrepreneur individuel.<br>
-      Courriel : clement.avesque@printable-3d.fr<br>
+      Courriel : contact@printable-3d.fr<br>
       TVA non applicable, article 293 B du code général des impôts.<br>
       <mark class="a-completer">À compléter avant l'ouverture de la boutique : numéro SIRET (immatriculation) et adresse de l'entreprise.</mark>
     </p>
@@ -53,7 +53,7 @@ const MAJ = '2 décembre 2026';
     <p>
       À ce titre, l'éditeur agit comme hébergeur au sens de l'article 6 de la loi du 21 juin 2004 pour la
       confiance dans l'économie numérique. Tout contenu estimé illicite peut être signalé à
-      clement.avesque@printable-3d.fr, en indiquant le projet concerné et le motif. Un
+      contact@printable-3d.fr, en indiquant le projet concerné et le motif. Un
       contenu manifestement illicite est retiré sans délai. L'auteur d'une publication peut par ailleurs la
       retirer lui-même à tout moment depuis son compte.
     </p>
