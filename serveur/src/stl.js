@@ -1,9 +1,23 @@
 'use strict';
-// Lecture d'un fichier STL (binaire ou texte) : nombre de triangles, dimensions, volume.
+// Lecture et VERIFICATION d'un fichier STL (binaire ou texte) : triangles, dimensions, volume, triangles
+// degeneres, maillage ferme ou non.
 // Sert à refuser ce qui n'est pas un STL, à vérifier que la pièce rentre sur un plateau, et à mettre une pièce
 // à l'échelle avant la découpe (STL exporté en mètres par Blender, par ex. : multiplicateur choisi par le client).
 
+// On ne se contente pas de l'en-tete : un fichier quelconque renomme .stl, un STL texte tronque ou un
+// maillage vide passeraient. Les controles, du moins cher au plus cher :
+//   1. binaire : la taille doit valoir EXACTEMENT 84 + 50 x triangles (un gcode ou un zip n'y arrive pas) ;
+//   2. texte   : la structure facet / outer loop / 3 vertex / endloop / endfacet doit etre coherente, et
+//      endsolid present -- compter les lignes « vertex » ne suffit pas ;
+//   3. geometrie : coordonnees finies, encombrement plausible, au moins un triangle de surface non nulle ;
+//   4. etancheite : dans un maillage ferme chaque arete est partagee par exactement deux triangles, donc le
+//      XOR d'un condense de toutes les aretes vaut zero. Un XOR non nul PROUVE que le maillage est ouvert.
+//      O(n) en temps, O(1) en memoire : une table d'aretes sur 3 millions de triangles couterait ~1 Go.
+//      L'inverse n'est pas vrai (une arete vue 4 fois s'annule aussi), donc `ferme` est un indice et non une
+//      preuve : on le rapporte sans refuser, un maillage un peu ouvert etant souvent repare par le slicer.
+
 const TRIANGLES_MAX = 3_000_000;
+const GRILLE = 10000;              // 1/10 000 de mm : deux sommets plus proches sont le meme point
 
 class StlInvalide extends Error {}
 
@@ -31,6 +45,21 @@ function lire(buf) {
     if (sommets.length > TRIANGLES_MAX * 3) throw new StlInvalide('trop de triangles');
   }
   if (!sommets.length || sommets.length % 3) throw new StlInvalide('STL texte incomplet');
+  // structure : un fichier qui contient « solid » et des lignes « vertex » n'est pas un STL pour autant.
+  const compte = (motif) => (texte.match(motif) || []).length;
+  const facettes = compte(/^[ 	]*facet\s+normal\b/gmi);
+  const finFacettes = compte(/^[ 	]*endfacet\b/gmi);
+  const boucles = compte(/^[ 	]*outer\s+loop\b/gmi);
+  const finBoucles = compte(/^[ 	]*endloop\b/gmi);
+  if (!facettes) throw new StlInvalide('STL texte sans facette (« facet normal » absent)');
+  if (facettes !== finFacettes) throw new StlInvalide(`STL texte tronqué : ${facettes} facettes ouvertes, ${finFacettes} fermées`);
+  if (boucles !== facettes || finBoucles !== facettes) {
+    throw new StlInvalide(`STL texte mal formé : ${facettes} facettes pour ${boucles} boucles et ${finBoucles} fins de boucle`);
+  }
+  if (sommets.length !== facettes * 3) {
+    throw new StlInvalide(`STL texte mal formé : ${facettes} facettes pour ${sommets.length} sommets (3 attendus par facette)`);
+  }
+  if (!/\bendsolid\b/i.test(texte)) throw new StlInvalide('STL texte tronqué : « endsolid » absent');
   return { n: sommets.length / 3, sommet: (i, k) => sommets[i * 3 + k] };
 }
 
@@ -39,9 +68,27 @@ function analyserStl(buf) {
   return mesurer(n, sommet);
 }
 
+// Condense 32 bits (FNV-1a) d'une arete, extremites rangees dans un ordre fixe pour que les deux triangles
+// qui la partagent produisent le MEME condense -- c'est ce qui permet au XOR de s'annuler.
+function hacheArete(x1, y1, z1, x2, y2, z2, germe) {
+  if (x1 > x2 || (x1 === x2 && (y1 > y2 || (y1 === y2 && z1 > z2)))) {
+    const tx = x1, ty = y1, tz = z1;
+    x1 = x2; y1 = y2; z1 = z2; x2 = tx; y2 = ty; z2 = tz;
+  }
+  let h = germe;
+  for (let k = 0; k < 6; k++) {
+    const v = [x1, y1, z1, x2, y2, z2][k];
+    h = Math.imul(h ^ (v & 0xffff), 0x01000193);
+    h = Math.imul(h ^ ((v >>> 16) & 0xffff), 0x01000193);
+  }
+  return h >>> 0;
+}
+
 function mesurer(n, sommet) {
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
   let volume = 0;
+  let degenerees = 0, valides = 0;
+  let xor1 = 0, xor2 = 0;          // deux condenses independants : une collision fortuite devient negligeable
   for (let i = 0; i < n; i++) {
     const a = sommet(i, 0), b = sommet(i, 1), c = sommet(i, 2);
     for (const p of [a, b, c]) {
@@ -53,12 +100,31 @@ function mesurer(n, sommet) {
     }
     // volume signé du tétraèdre (origine, a, b, c) : la somme donne le volume d'une pièce fermée
     volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+
+    // sommets ramenés sur la grille : deux points plus proches que GRILLE sont le même, comme pour le slicer
+    const ax = Math.round(a[0] * GRILLE) | 0, ay = Math.round(a[1] * GRILLE) | 0, az = Math.round(a[2] * GRILLE) | 0;
+    const bx = Math.round(b[0] * GRILLE) | 0, by = Math.round(b[1] * GRILLE) | 0, bz = Math.round(b[2] * GRILLE) | 0;
+    const cx = Math.round(c[0] * GRILLE) | 0, cy = Math.round(c[1] * GRILLE) | 0, cz = Math.round(c[2] * GRILLE) | 0;
+    if ((ax === bx && ay === by && az === bz) || (bx === cx && by === cy && bz === cz)
+      || (ax === cx && ay === cy && az === cz)) {
+      degenerees++;                // deux coins confondus : surface nulle, aucune matière, et ses arêtes
+      continue;                    // fausseraient le compte d'étanchéité
+    }
+    valides++;
+    xor1 ^= hacheArete(ax, ay, az, bx, by, bz, 0x811c9dc5) ^ hacheArete(bx, by, bz, cx, cy, cz, 0x811c9dc5)
+      ^ hacheArete(cx, cy, cz, ax, ay, az, 0x811c9dc5);
+    xor2 ^= hacheArete(ax, ay, az, bx, by, bz, 0x01000193) ^ hacheArete(bx, by, bz, cx, cy, cz, 0x01000193)
+      ^ hacheArete(cx, cy, cz, ax, ay, az, 0x01000193);
   }
   const dims = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
   if (dims.some((d) => d > 10000)) throw new StlInvalide('pièce de plus de 10 m : unité incorrecte ?');
   // très petit (0,05 = 5 cm exportés en mètres) : accepté, le client règle le multiplicateur de taille
   if (dims.every((d) => d < 1e-4)) throw new StlInvalide('pièce vide');
-  return { triangles: n, dims, volume: Math.abs(volume) };
+  if (!valides) throw new StlInvalide(`aucun triangle utilisable : les ${n} triangles ont une surface nulle`);
+  // XOR non nul = au moins une arête n'est pas partagée par deux triangles : le maillage est ouvert. Rapporté
+  // et non refusé, le slicer réparant souvent les petits trous ; un maillage ouvert donne en revanche un
+  // volume faux, donc un poids annoncé faux.
+  return { triangles: n, dims, volume: Math.abs(volume), degenerees, ferme: xor1 === 0 && xor2 === 0 };
 }
 
 // STL (binaire ou texte) -> STL binaire dont toutes les coordonnées sont multipliées par k

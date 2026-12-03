@@ -1,0 +1,136 @@
+'use strict';
+// Verification d'un STL au-dela de l'en-tete : structure du texte, triangles degeneres, etancheite.
+// Un fichier quelconque renomme .stl, un STL texte tronque ou un maillage vide doivent etre refuses.
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { analyserStl, StlInvalide } = require('../src/stl');
+
+// --- outils : cube de c mm, en binaire et en texte ---
+const COINS = (c) => [[0, 0, 0], [c, 0, 0], [c, c, 0], [0, c, 0], [0, 0, c], [c, 0, c], [c, c, c], [0, c, c]];
+const FACES = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4],
+  [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]];
+
+function binaire(faces, coins) {
+  const b = Buffer.alloc(84 + faces.length * 50);
+  b.writeUInt32LE(faces.length, 80);
+  faces.forEach((f, i) => f.forEach((v, k) => coins[v].forEach((x, d) => b.writeFloatLE(x, 84 + i * 50 + 12 + k * 12 + d * 4))));
+  return b;
+}
+
+function texte(faces, coins) {
+  const lignes = ['solid piece'];
+  for (const f of faces) {
+    lignes.push('facet normal 0 0 0', '  outer loop');
+    for (const v of f) lignes.push(`    vertex ${coins[v].join(' ')}`);
+    lignes.push('  endloop', 'endfacet');
+  }
+  lignes.push('solide'.replace('solide', 'endsolid piece'));
+  return Buffer.from(`${lignes.join('\n')}\n`, 'latin1');
+}
+
+const refuse = (buf, motif) => assert.throws(() => analyserStl(buf), (e) => {
+  assert.ok(e instanceof StlInvalide, `attendu StlInvalide, recu ${e.constructor.name} : ${e.message}`);
+  assert.match(e.message, motif);
+  return true;
+});
+
+// ------------------------------------------------------------------ binaire
+
+test('STL binaire ferme : accepte, etancheite confirmee', () => {
+  const r = analyserStl(binaire(FACES, COINS(20)));
+  assert.equal(r.triangles, 12);
+  assert.equal(r.degenerees, 0);
+  assert.equal(r.ferme, true, 'un cube complet est ferme');
+  assert.equal(Math.round(r.volume), 8000);
+  assert.deepEqual(r.dims.map(Math.round), [20, 20, 20]);
+});
+
+test('STL binaire ouvert : accepte mais signale comme non etanche', () => {
+  // un cube auquel il manque un triangle : 2 aretes ne sont plus partagees
+  const r = analyserStl(binaire(FACES.slice(0, 11), COINS(20)));
+  assert.equal(r.triangles, 11);
+  assert.equal(r.ferme, false, 'le XOR des aretes doit prouver que le maillage est ouvert');
+});
+
+test('triangles degeneres : comptes, et exclus du calcul d etancheite', () => {
+  const plats = [[0, 0, 1], [2, 2, 3]];           // deux coins confondus : surface nulle
+  const r = analyserStl(binaire([...FACES, ...plats], COINS(20)));
+  assert.equal(r.triangles, 14);
+  assert.equal(r.degenerees, 2);
+  assert.equal(r.ferme, true, 'les aretes des triangles plats ne doivent pas fausser le compte');
+});
+
+test('maillage sans aucune surface : refuse', () => {
+  refuse(binaire([[0, 0, 1], [2, 2, 3]], COINS(20)), /aucun triangle utilisable/);
+});
+
+test('taille incoherente avec le nombre de triangles annonce : pas un STL binaire', () => {
+  const b = binaire(FACES, COINS(20));
+  refuse(b.subarray(0, b.length - 10), /ni STL binaire, ni STL texte/);
+});
+
+// ------------------------------------------------------------------ texte
+
+test('STL texte complet : accepte, memes mesures que le binaire', () => {
+  const r = analyserStl(texte(FACES, COINS(20)));
+  assert.equal(r.triangles, 12);
+  assert.equal(r.ferme, true);
+  assert.equal(Math.round(r.volume), 8000);
+});
+
+test('STL texte sans endsolid : refuse', () => {
+  const t = texte(FACES, COINS(20)).toString('latin1').replace(/endsolid piece\n/, '');
+  refuse(Buffer.from(t, 'latin1'), /endsolid/);
+});
+
+test('STL texte tronque en plein milieu d une facette : refuse', () => {
+  const t = texte(FACES, COINS(20)).toString('latin1');
+  refuse(Buffer.from(t.slice(0, t.indexOf('endfacet', t.length / 2)), 'latin1'), /tronqué|mal formé/);
+});
+
+test('fichier qui contient « solid » et des lignes « vertex » : refuse quand meme', () => {
+  // c'est precisement ce qu'un controle limite a l'en-tete laisserait passer
+  const faux = `solid piste\n${'vertex 1 2 3\nvertex 4 5 6\nvertex 7 8 9\n'.repeat(20)}`;
+  refuse(Buffer.from(faux, 'latin1'), /sans facette/);
+});
+
+test('facettes ouvertes sans endfacet : refuse', () => {
+  const t = texte(FACES, COINS(20)).toString('latin1').replace(/^endfacet$/m, '');
+  refuse(Buffer.from(t, 'latin1'), /facettes ouvertes|mal formé/);
+});
+
+test('une facette a 4 sommets : refuse', () => {
+  const t = texte(FACES, COINS(20)).toString('latin1')
+    .replace('    vertex 20 0 0', '    vertex 20 0 0\n    vertex 20 0 0');
+  // 37 sommets pour 12 facettes : le controle « incomplet » (37 % 3) se declenche avant celui de structure,
+  // les deux sont de bons refus
+  refuse(Buffer.from(t, 'latin1'), /mal formé|incomplet/);
+});
+
+// ------------------------------------------------------------------ autres formats renommes .stl
+
+test('un gcode renomme .stl : refuse', () => {
+  const g = Buffer.from(`; generated by test\n${'G1 X10 Y10 E1 F1200\n'.repeat(200)}`, 'latin1');
+  refuse(g, /ni STL binaire, ni STL texte/);
+});
+
+test('un zip renomme .stl : refuse', () => {
+  const z = Buffer.concat([Buffer.from('PK\u0003\u0004', 'latin1'), Buffer.alloc(400, 7)]);
+  refuse(z, /ni STL binaire, ni STL texte/);
+});
+
+test('fichier vide ou minuscule : refuse', () => {
+  refuse(Buffer.alloc(0), /trop petit/);
+  refuse(Buffer.alloc(50), /trop petit/);
+});
+
+test('coordonnee non finie : refuse', () => {
+  const b = binaire(FACES, COINS(20));
+  b.writeFloatLE(Number.POSITIVE_INFINITY, 84 + 12);
+  refuse(b, /coordonnée invalide/);
+});
+
+test('piece de plus de 10 m : refuse (unite probablement fausse)', () => {
+  refuse(binaire(FACES, COINS(20000)), /plus de 10 m/);
+});
