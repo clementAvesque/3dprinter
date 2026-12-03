@@ -14,6 +14,7 @@ const { charger } = require('../src/config');
 const { demarrer } = require('../src/index');
 const { analyserStl } = require('../src/stl');
 const { prixLivraison, datesRappels } = require('../src/boutique');
+const { contourPour } = require('../src/orca');
 const S = require('../src/securite');
 
 const JOUR = 864e5;
@@ -39,8 +40,10 @@ class Client {
 }
 
 // cube binaire de `c` mm (12 triangles)
-function cube(c = 20) {
-  const s = [[0, 0, 0], [c, 0, 0], [c, c, 0], [0, c, 0], [0, 0, c], [c, 0, c], [c, c, c], [0, c, c]];
+const cube = (c = 20) => pave(c, c, c);
+// pavé binaire de x * y * z mm (12 triangles)
+function pave(x, y, z) {
+  const s = [[0, 0, 0], [x, 0, 0], [x, y, 0], [0, y, 0], [0, 0, z], [x, 0, z], [x, y, z], [0, y, z]];
   const faces = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]];
   const buf = Buffer.alloc(84 + faces.length * 50);
   buf.writeUInt32LE(faces.length, 80);
@@ -350,7 +353,7 @@ test('découpe : le serveur découpe le devis -> poids, prix, aperçu réservé 
 
   // Stripe pas configuré sur ce serveur : la commande le dit, sans rien créer
   const adr = await carol.req('POST', '/adresses', { nom_complet: 'Carol', ligne1: '2 rue Test', code_postal: '69001', ville: 'Lyon' });
-  const cmd = await carol.req('POST', '/commandes', { devis_id: d.id, adresse_id: adr.json.id });
+  const cmd = await carol.req('POST', '/commandes', { devis_id: d.id, adresse_id: adr.json.id, cgv: true });
   assert.equal(cmd.statut, 503);
   assert.equal(cmd.json.erreur, 'paiement_non_configure');
   assert.equal(srv.db.prepare('SELECT count(*) n FROM commandes WHERE devis_id = ?').get(interne('devis', d.id)).n, 0);
@@ -418,7 +421,7 @@ test('multiplicateur de taille : STL en mètres (Blender) x1000 -> pièce à la 
   assert.equal(d.pieces[0].echelle, 1000);
   assert.deepEqual(d.pieces[0].dims_mm.map((v) => Math.round(v * 100) / 100), [20, 20, 20]);
   assert.match(gcodeDuDevis(d.id), /; piece1_x = 20\n/, 'Orca reçoit la pièce de 20 mm');
-  assert.match(gcodeDuDevis(d.id), /; orient = 1\n/, 'Orca oriente lui-même les pièces (moins de supports)');
+  assert.match(gcodeDuDevis(d.id), /; orient = 0\n/, 'orientation du fichier du client respectée, Orca ne tourne plus les pièces');
   assert.match(gcodeDuDevis(d.id), /; support_threshold_angle = 30\n/, 'supports sous les surfaces à moins de 30° seulement');
   // trop grande une fois agrandie
   const g = await carol.req('POST', '/fichiers', envoiStl('cm.stl', cube(20)));
@@ -427,6 +430,31 @@ test('multiplicateur de taille : STL en mètres (Blender) x1000 -> pièce à la 
   for (const { id } of srv.db.prepare("SELECT id FROM devis WHERE statut IN ('attente', 'decoupe') AND client_id = (SELECT id FROM clients WHERE email = 'carol@test.local')").all()) {
     await devisDecoupe(carol, id);
   }
+});
+
+test('contour d\'adhérence : aucun à partir de 10 x 5 cm, sinon celui du profil (8 mm) ; préparation ratée -> contour auto', async () => {
+  // règle seule : surface posée (x, y), dans un sens ou dans l'autre
+  assert.equal(contourPour(100, 50), 'no_brim');
+  assert.equal(contourPour(50, 120), 'no_brim', 'pièce tournée sur le plateau');
+  assert.equal(contourPour(99, 80), 'outer_only', 'moins de 10 cm de long');
+  assert.equal(contourPour(150, 49), 'outer_only', 'moins de 5 cm de large');
+
+  const carol = new Client();
+  carol.csrf = (await carol.req('POST', '/connexion', { email: 'carol@test.local', motdepasse: 'un-mot-de-passe-solide' })).json.csrf;
+  const grande = await carol.req('POST', '/fichiers', envoiStl('plaque.stl', pave(120, 60, 10)));
+  const petite = await carol.req('POST', '/fichiers', envoiStl('picot.stl', pave(10, 10, 20)));
+  const creer = (remplissage_pct) => carol.req('POST', '/devis', { imprimante_id: 'kobra-1', reglages: { remplissage_pct },
+    pieces: [{ fichier_id: grande.json.id, quantite: 1 }, { fichier_id: petite.json.id, quantite: 2 }] });
+
+  const d = await devisDecoupe(carol, (await creer(20)).json.id);
+  assert.equal(d.statut, 'pret', d.erreur);
+  const g = gcodeDuDevis(d.id);
+  assert.match(g, /; brims = piece-1\.stl:no_brim,piece-2\.stl:outer_only,piece-2\.stl:outer_only\n/,
+    'grande pièce sans contour, chaque exemplaire de la petite avec');
+  assert.match(g, /; pieces = 3\n/, 'un objet par exemplaire');
+  assert.match(g, /; orient = 0\n/, 'pièces mesurées telles que le client les a exportées');
+  assert.match(g, /; piece1_x = 120\n/);
+
 });
 
 test('suppression d\'un devis : devis, STL (base + disque) et gcode effacés ; STL partagé gardé', async () => {

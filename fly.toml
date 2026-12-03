@@ -20,7 +20,11 @@ swap_size_mb = 2048
   AGENT_PROXY_PROTOCOL = "1"       # vraie IP de l'agent transmise par Fly (handler proxy_proto)
   DONNEES = "/data"
   # AGENT_IPS_AUTORISEES = "x.x.x.x"   # IP publique de ta box, si elle est fixe
-  # ORIGINE_SITE = "https://ton-site.vercel.app"   # quand le site sera en ligne
+  # adresse publique de la boutique (domaine OVH, servi par cette app) : liens des e-mails et redirections
+  # de Stripe après paiement. Sans elle, le serveur renvoie les clients vers l'adresse technique .fly.dev.
+  URL_SITE = "https://printable-3d.fr"
+  # ORIGINE_SITE reste vide : le site et l'API sont servis par la même app, donc la même origine (pas de CORS,
+  # et le cookie de session garde SameSite=Strict). À ne remplir que si la boutique part sur un autre domaine.
 
 # disque persistant : comptes, sessions, journal d'audit (SQLite) et caches
 [mounts]
@@ -57,6 +61,11 @@ swap_size_mb = 2048
     proxy_proto_options = { version = "v1" }   # format lu par le serveur (src/hub.js)
 
 [[vm]]
-  memory = "1gb"                  # OrcaSlicer découpe sur cette machine (voir serveur/README.md)
+  memory = "2gb"                  # OrcaSlicer découpe sur cette machine (voir serveur/README.md).
+                                  # Passé de 1 à 2 Go le 01/12 : un STL de 958 000 triangles (48 Mo) faisait
+                                  # tuer Orca par le système malgré la mémoire d'échange (devis 32).
+  # Reste en partage : ce serveur web ne calcule pas. Les grosses decoupes partiront sur une machine
+  # dediee a la demande (cf. serveur/README.md) : sur un vCPU partage, Orca tombe de 99 % a 21 % d'un
+  # coeur en une dizaine de minutes (releve pendant la decoupe de la lune du devis 32).
   cpu_kind = "shared"
   cpus = 1

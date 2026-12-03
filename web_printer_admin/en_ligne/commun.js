@@ -98,6 +98,48 @@ const arrondi = (v, n = 0) => (v == null ? '—' : Number(v).toFixed(n));
 const cheminUrl = (nom) => nom.split('/').map(encodeURIComponent).join('/');
 const couleurSure = (c) => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : null);
 
+// ---------------------------------------------------------------- dernières infos d'une impression (toutes les pages)
+// Pendant une impression, la Kobra 3 répond parfois si lentement que l'agent la croit « injoignable » quelques
+// secondes : son état arrive alors sans infos d'impression. Plutôt que d'afficher « Aucune impression », on garde
+// la dernière photo complète (gardée aussi sur cet appareil : survit à un rechargement de la page), avec le temps
+// écoulé / restant avancés de la durée de la coupure, et `perime_s` = âge de ces infos en secondes.
+// Une réponse complète de l'imprimante remplace tout de suite ces infos (impression finie pendant la coupure...).
+const DerniereImpression = (() => {
+  const DUREE_MAX_MS = 12 * 3600e3;                       // au-delà, ces infos ne veulent plus rien dire
+  const cle = (machine) => `derniere-impression:${machine}`;
+  const lire = (machine) => { try { return JSON.parse(localStorage.getItem(cle(machine))); } catch { return null; } };
+  const ecrire = (machine, v) => {
+    try { if (v) localStorage.setItem(cle(machine), JSON.stringify(v)); else localStorage.removeItem(cle(machine)); } catch { /* privé */ }
+  };
+  const imprime = (e) => ['PRINTING', 'BREAK'].includes(e?.state) && !!e?.print?.filename;
+
+  // état à afficher pour `e` (reçu de l'agent) ; enLigne = agent connecté au serveur
+  function filtrer(machine, e, enLigne, maintenant = Date.now()) {
+    if (e && enLigne && e.online !== false) {           // l'imprimante a répondu : infos à jour
+      ecrire(machine, imprime(e) ? { t: maintenant, etat: e } : null);
+      return e;
+    }
+    const d = lire(machine);
+    if (!d || maintenant - d.t > DUREE_MAX_MS) return e;
+    const ecart = Math.max(0, Math.round((maintenant - d.t) / 1000));
+    const p = { ...d.etat.print };
+    if (d.etat.state === 'PRINTING') {                  // en pause, le temps ne court pas
+      if (p.elapsed_seconds != null) p.elapsed_seconds += ecart;
+      if (p.remaining_seconds != null) p.remaining_seconds = Math.max(0, p.remaining_seconds - ecart);
+    }
+    return { ...d.etat, ...(e ? { enregistrement: e.enregistrement, dernier_enregistrement: e.dernier_enregistrement } : {}),
+      print: p, perime_s: ecart, agent_hors_ligne: !enLigne };
+  }
+
+  // texte du badge : « Liaison perdue · infos d'il y a 2 min »
+  function texte(e) {
+    const s = e.perime_s, age = s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : duree(s);
+    return `${e.agent_hors_ligne ? 'Agent hors ligne' : 'Liaison perdue'} · infos d'il y a ${age}`;
+  }
+
+  return { filtrer, texte };
+})();
+
 // ---------------------------------------------------------------- plaques imprimées à valider (toutes les pages)
 // Une plaque finie attend ta validation : la fenêtre revient à chaque page ouverte et toutes les 30 s tant
 // qu'elle n'est pas validée. Oui : la plaque est rangée dans « imprimees/ ». Non : elle repart dans

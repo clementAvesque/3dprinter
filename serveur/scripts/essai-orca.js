@@ -35,8 +35,8 @@ function stl(paves) {
   return buf;
 }
 const cube = (c = 20) => stl([[0, 0, 0, c, c, c]]);
-// champignon : pied de 6 mm, chapeau de 30 mm à plat au-dessus du vide. Orientation automatique d'Orca
-// (--orient 1) : il le retourne, chapeau sur le plateau -> plus aucun support nécessaire
+// champignon : pied de 6 mm, chapeau de 30 mm à plat au-dessus du vide. L'orientation du fichier est
+// respectée (orca-noyau.js, 02/12) : il reste pied en bas, son chapeau surplombe -> supports attendus
 const champignon = () => stl([[12, 12, 0, 18, 18, 15], [0, 0, 15, 30, 30, 18]]);
 // croix en 3D (bras dans les 3 directions) : quelle que soit la face posée, deux bras horizontaux surplombent
 // le vide -> doit recevoir des supports
@@ -76,6 +76,26 @@ async function main() {
   const idCroix = db.prepare(`INSERT INTO devis (client_id, imprimante_id, remplissage_pct, couches_surface, proprete_mm, statut, cree_le)
     VALUES (?, 'kobra-1', 15, 5, 0.2, 'attente', ?)`).run(client, now).lastInsertRowid;
   db.prepare('INSERT INTO devis_pieces (devis_id, fichier_id, quantite) VALUES (?, ?, 1)').run(idCroix, fichierCroix);
+  // contour d'adhérence pièce par pièce (src/orca.js, contourPour) : plaque de 120 x 60 mm sans contour,
+  // cube de 20 mm avec
+  fs.writeFileSync(path.join(dossier, 'stl', 'plaque.stl.gz'), zlib.gzipSync(stl([[0, 0, 0, 120, 60, 10]])));
+  const fichierPlaque = db.prepare(`INSERT INTO fichiers_stl (client_id, nom_origine, chemin, taille_octets, sha256, triangles,
+    dim_x_mm, dim_y_mm, dim_z_mm, volume_mm3, cree_le, expire_le) VALUES (?, 'plaque.stl', 'stl/plaque.stl.gz', 684, 'x', 12,
+    120, 60, 10, 72000, ?, ?)`).run(client, now, now + 864e5).lastInsertRowid;
+  const idContour = db.prepare(`INSERT INTO devis (client_id, imprimante_id, remplissage_pct, couches_surface, proprete_mm, statut, cree_le)
+    VALUES (?, 'kobra-1', 15, 5, 0.2, 'attente', ?)`).run(client, now).lastInsertRowid;
+  db.prepare('INSERT INTO devis_pieces (devis_id, fichier_id, quantite) VALUES (?, ?, 1)').run(idContour, fichierPlaque);
+  db.prepare('INSERT INTO devis_pieces (devis_id, fichier_id, quantite) VALUES (?, ?, 1)').run(idContour, fichier);
+  // pièce longue, assez étroite pour avoir un contour : elle doit encore tenir sur le plateau avec lui
+  // (226 mm ; à 230 mm Orca la refuse, quelle que soit la largeur du contour)
+  const longue = [226, 45, 5];
+  fs.writeFileSync(path.join(dossier, 'stl', 'longue.stl.gz'), zlib.gzipSync(stl([[0, 0, 0, ...longue]])));
+  const fichierLongue = db.prepare(`INSERT INTO fichiers_stl (client_id, nom_origine, chemin, taille_octets, sha256, triangles,
+    dim_x_mm, dim_y_mm, dim_z_mm, volume_mm3, cree_le, expire_le) VALUES (?, 'longue.stl', 'stl/longue.stl.gz', 684, 'x', 12,
+    ?, ?, ?, 1, ?, ?)`).run(client, ...longue, now, now + 864e5).lastInsertRowid;
+  const idLongue = db.prepare(`INSERT INTO devis (client_id, imprimante_id, remplissage_pct, couches_surface, proprete_mm, statut, cree_le)
+    VALUES (?, 'kobra-1', 15, 5, 0.2, 'attente', ?)`).run(client, now).lastInsertRowid;
+  db.prepare('INSERT INTO devis_pieces (devis_id, fichier_id, quantite) VALUES (?, ?, 1)').run(idLongue, fichierLongue);
   // le gcode contient-il des supports ? (Orca annonce chaque type de trajet : « ;TYPE:Support »)
   const gcode = (id) => zlib.gunzipSync(fs.readFileSync(decoupeur.fichiers(id).gcode)).toString('latin1');
   const supports = (id) => /^;TYPE:Support/m.test(gcode(id));
@@ -109,7 +129,7 @@ async function main() {
   const debut = Date.now();
   const decoupeur = creerDecoupeur({ config, db, calculerPrix: (p) => ({ prix_matiere_cts: Math.round(p * 20), livraison_cts: 500 }) });
   const statut = (id) => db.prepare('SELECT * FROM devis WHERE id = ?').get(id);
-  while ([...ids, idChampignon, idCroix].some((id) => ['attente', 'decoupe'].includes(statut(id).statut))) {
+  while ([...ids, idChampignon, idCroix, idContour, idLongue].some((id) => ['attente', 'decoupe'].includes(statut(id).statut))) {
     if (Date.now() - debut > config.orca.delaiMs + 60e3) throw new Error('délai dépassé');
     await new Promise((r) => setTimeout(r, 500));
   }
@@ -156,16 +176,62 @@ async function main() {
       console.error(`[essai-orca]   ÉCHEC : ${objets.length} objet(s) définis dans le gcode au lieu de 2 (piece-1.stl)`);
     }
   }
-  // orientation automatique : le champignon est retourné (chapeau sur le plateau), donc sans supports
+  // orientation du fichier gardée : le champignon n'est pas retourné, son chapeau reçoit des supports.
+  // Aucun support ici voudrait dire que quelque chose a remis l'auto-orientation d'Orca.
   const c = statut(idChampignon);
   if (c.statut !== 'pret') { ok = false; console.error(`[essai-orca] champignon : ÉCHEC (${c.erreur})`); }
-  else if (supports(idChampignon)) { ok = false; console.error('[essai-orca] champignon : ÉCHEC, supports ajoutés (pièce pas retournée par Orca ?)'); }
-  else console.log(`[essai-orca] champignon : retourné par Orca, sans supports -> ${c.poids_g} g, ${c.duree_s} s d'impression`);
+  else if (!supports(idChampignon)) { ok = false; console.error('[essai-orca] champignon : ÉCHEC, aucun support sous le chapeau (pièce retournée par Orca ?)'); }
+  else console.log(`[essai-orca] champignon : orientation gardée, supports sous le chapeau -> ${c.poids_g} g, ${c.duree_s} s d'impression`);
   // supports arbre : ajoutés là où la pièce surplombe le vide dans toutes les positions
   const x = statut(idCroix);
   if (x.statut !== 'pret') { ok = false; console.error(`[essai-orca] croix : ÉCHEC (${x.erreur})`); }
   else if (!supports(idCroix)) { ok = false; console.error('[essai-orca] croix : ÉCHEC, aucun support sous les bras'); }
   else console.log(`[essai-orca] croix (surplomb) : supports ajoutés -> ${x.poids_g} g, ${x.duree_s} s d'impression`);
+  // contour : points du contour (;TYPE:Brim) à moins de 10 mm de chaque pièce (emprise lue dans le gcode)
+  const k = statut(idContour);
+  if (k.statut !== 'pret') { ok = false; console.error(`[essai-orca] contour : ÉCHEC (${k.erreur})`); } else {
+    const g = gcode(idContour);
+    const boites = {};
+    for (const m of g.matchAll(/^EXCLUDE_OBJECT_DEFINE NAME=(piece-\d+\.stl)\S* CENTER=\S+ POLYGON=(\[\[.*\]\])$/gm)) {
+      const pts = JSON.parse(m[2]);
+      boites[m[1]] = [Math.min(...pts.map((q) => q[0])), Math.min(...pts.map((q) => q[1])),
+        Math.max(...pts.map((q) => q[0])), Math.max(...pts.map((q) => q[1]))];
+    }
+    const pres = (b, x, y) => b && x > b[0] - 10 && x < b[2] + 10 && y > b[1] - 10 && y < b[3] + 10;
+    const autour = { 'piece-1.stl': 0, 'piece-2.stl': 0 };
+    const largeurVoulue = Number(/^; brim_width = (.*)$/m.exec(g)?.[1]);
+    let largeur = 0;                                   // plus grand écart entre le cube et son contour
+    let type = '', px = 0, py = 0;
+    for (const l of g.split('\n')) {
+      if (l.startsWith(';TYPE:')) { type = l.slice(6).trim(); continue; }
+      if (!/^G[01] /.test(l)) continue;
+      const mx = /X([-\d.]+)/.exec(l), my = /Y([-\d.]+)/.exec(l), me = /E([-\d.]+)/.exec(l);
+      if (mx) px = Number(mx[1]);
+      if (my) py = Number(my[1]);
+      if (type !== 'Brim' || !me || Number(me[1]) <= 0) continue;
+      const c2 = boites['piece-2.stl'];
+      if (pres(c2, px, py)) largeur = Math.max(largeur, c2[0] - px, px - c2[2], c2[1] - py, py - c2[3]);
+      for (const nom of Object.keys(autour)) {
+        const autre = nom === 'piece-1.stl' ? 'piece-2.stl' : 'piece-1.stl';
+        if (pres(boites[nom], px, py) && !pres(boites[autre], px, py)) autour[nom]++;
+      }
+    }
+    if (!boites['piece-1.stl'] || !boites['piece-2.stl'] || autour['piece-1.stl'] || !autour['piece-2.stl']) {
+      ok = false;
+      console.error(`[essai-orca] contour : ÉCHEC, ${autour['piece-1.stl']} trait(s) de contour autour de la plaque de `
+        + `120 x 60 mm (0 attendu), ${autour['piece-2.stl']} autour du cube de 20 mm (au moins 1 attendu)`);
+    } else if (!largeurVoulue || Math.abs(largeur - largeurVoulue) > 1) {
+      ok = false;
+      console.error(`[essai-orca] contour : ÉCHEC, ${largeur.toFixed(1)} mm autour du cube au lieu de ${largeurVoulue} mm`);
+    } else {
+      console.log(`[essai-orca] contour : ${largeur.toFixed(1)} mm autour du cube (${largeurVoulue} demandés)`);
+      console.log(`[essai-orca] contour : plaque de 120 x 60 mm sans, cube de 20 mm avec (${autour['piece-2.stl']} traits)`);
+    }
+  }
+  const lg = statut(idLongue);
+  if (lg.statut !== 'pret') { ok = false; console.error(`[essai-orca] pièce de ${longue[0]} mm avec contour : ÉCHEC (${lg.erreur})`); }
+  else if (!/^;TYPE:Brim/m.test(gcode(idLongue))) { ok = false; console.error('[essai-orca] pièce longue : ÉCHEC, aucun contour'); }
+  else console.log(`[essai-orca] pièce de ${longue[0]} x ${longue[1]} mm : tient sur le plateau avec son contour`);
   console.log(`[essai-orca] terminé en ${Math.round((Date.now() - debut) / 1000)} s`);
   db.close();
   fs.rmSync(dossier, { recursive: true, force: true });

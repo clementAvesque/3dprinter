@@ -267,6 +267,12 @@ function schemaBoutique(db) {
   ajouterColonne('lots', 'devis_reprise_id', 'INTEGER');         // devis interne qui la découpe (gcode attendu)
   ajouterColonne('lot_pieces', 'ratees', 'INTEGER NOT NULL DEFAULT 0');   // exemplaires ratés (repartis en reprise)
 
+  // acceptation des CGV, cochée avant le paiement (src/boutique.js). On garde la date ET la version du texte
+  // accepté : en cas de litige c'est au vendeur de prouver ce que le client a accepté, et les CGV changeront.
+  // Vide pour les commandes d'avant cette case.
+  ajouterColonne('commandes', 'cgv_version', 'TEXT');
+  ajouterColonne('commandes', 'cgv_acceptees_le', 'INTEGER');
+
   // galerie : pseudo public d'un client (unique), projets réalisés publiés par leur auteur, devis créés d'après eux
   ajouterColonne('clients', 'pseudo', 'TEXT');
   ajouterColonne('devis', 'publication_id', 'INTEGER');         // devis créé depuis la galerie (projet d'un autre client)

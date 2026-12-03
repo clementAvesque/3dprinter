@@ -59,28 +59,24 @@ function creerNoyau({ commande, delaiMs }) {
     });
   }
 
-  // Pièces à donner à la découpe, avec le contour d'adhérence choisi pièce par pièce (contourPour).
-  //  1. --orient 1 --export-stls : Orca tourne chaque pièce sur la face qui demande le moins de supports (un STL
-  //     est souvent exporté dans une position quelconque : pneu jante en l'air, par ex.) et rend les pièces
-  //     tournées, sans découper (une fraction de seconde) ;
-  //  2. projet 3MF : ces pièces tournées, chacune avec son contour, ses exemplaires en copies.
-  // Si l'étape 1 échoue, on revient aux STL bruts orientés pendant la découpe, contour automatique d'Orca.
-  async function preparerPlateau(fichiers, reglages, dossier) {
-    const brut = ['--orient', '1', ...fichiers.flatMap((p) => Array(p.quantite).fill(p.f))];
-    const orientees = path.join(dossier, 'orientees');
-    await fsp.mkdir(orientees, { recursive: true });
-    const r = await lancerOrca(['--orient', '1', ...reglages, '--export-stls', orientees, ...fichiers.map((p) => p.f)], dossier);
-    // Orca nomme ses sorties « obj_<rang>_<nom> » dans l'ordre des pièces données
-    const sorties = (await fsp.readdir(orientees)).filter((n) => n.toLowerCase().endsWith('.stl'))
-      .sort((a, b) => Number(/^obj_(\d+)_/.exec(a)?.[1]) - Number(/^obj_(\d+)_/.exec(b)?.[1]));
-    if (r.code !== 0 || sorties.length !== fichiers.length) {
-      console.warn(`[orca] orientation à part impossible (code ${r.code}, ${sorties.length}/${fichiers.length} pièces) : `
-        + 'contour automatique d\'Orca');
-      return brut;
-    }
+  // Pièces à donner à la découpe, dans un projet 3MF : chacune avec son contour d'adhérence (contourPour)
+  // et ses exemplaires en copies.
+  //
+  // L'orientation du fichier est RESPECTÉE (02/12). Avant, Orca tournait chaque pièce sur la face qui
+  // demande le moins de supports (--orient 1). Sa mesure ne regarde que le VOLUME de support, jamais la
+  // façon de les retirer : une grappe à branches finissait couchée sur la tranche de ses branches, avec
+  // des arbres tout du long, aucune face pleine sur le plateau et une énorme bordure pour la tenir debout
+  // (relevé sur la suspension B du devis 36 : 1re couche sans la moindre surface pleine, 563 trajets de
+  // bordure, 31 min ; posée comme son fichier le prévoit, 21 min et une vraie face circulaire au sol).
+  // Un STL arrive orienté par celui qui l'a exporté : on lui fait confiance. Contrepartie assumée : une
+  // pièce exportée de travers s'imprimera de travers, avec les supports que ça demande.
+  //
+  // Si le projet 3MF échoue, on revient aux STL bruts et au contour automatique d'Orca.
+  async function preparerPlateau(fichiers, dossier) {
+    const brut = fichiers.flatMap((p) => Array(p.quantite).fill(p.f));
     try {
-      const objets = fichiers.map((p, i) => {
-        const stl = fs.readFileSync(path.join(orientees, sorties[i]));
+      const objets = fichiers.map((p) => {
+        const stl = fs.readFileSync(p.f);
         const [x, y] = analyserStl(stl).dims;
         return { nom: p.nom, stl, quantite: p.quantite, reglages: { brim_type: contourPour(x, y) } };
       });
@@ -88,7 +84,7 @@ function creerNoyau({ commande, delaiMs }) {
       await fsp.writeFile(projet, creer3mf(objets));
       return [projet];
     } catch (e) {
-      console.warn(`[orca] projet 3MF impossible (${e.message}) : contour automatique d'Orca`);
+      console.warn(`[orca] projet 3MF impossible (${e.message}) : contour automatique d Orca`);
       return brut;
     }
   }
@@ -118,7 +114,7 @@ function creerNoyau({ commande, delaiMs }) {
     const sortie = path.join(dossier, 'sortie');
     const reglages = ['--load-settings', `${fm};${fp}`, '--load-filaments', ff];
     const r = await lancerOrca(['--arrange', '1', '--slice', '0', ...reglages, '--outputdir', sortie,
-      ...await preparerPlateau(fichiers, reglages, dossier)], dossier);
+      ...await preparerPlateau(fichiers, dossier)], dossier);
     const gcodes = (await fsp.readdir(sortie)).filter((n) => n.toLowerCase().endsWith('.gcode'));
 
     if (r.tropLong) throw new ErreurDecoupe('La découpe a pris trop de temps. Essaie avec moins de pièces.');

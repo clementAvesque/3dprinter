@@ -77,7 +77,7 @@ function echelonnerStl(buf, k) {
   return sortie;
 }
 
-// Marge gardée de chaque côté du plateau (x, y) : bordure (brim 5 mm), bordure des supports arbre et écart avec
+// Marge gardée de chaque côté du plateau (x, y) : bordure (brim 8 mm), bordure des supports arbre et écart avec
 // le bord qu'Orca garde en rangeant. Sans elle, une pièce de 238 mm « tenait » sur 250 mm mais Orca la refusait
 // (« No object is fully inside the print volume »). Même valeur dans le site client (lib/rangement.js).
 const MARGE_PLATEAU_MM = 10;
@@ -90,4 +90,4 @@ function tientSur(dims, imp) {
   return (x <= lx && y <= ly) || (y <= lx && x <= ly);
 }
 
-module.exports = { analyserStl, echelonnerStl, tientSur, StlInvalide, MARGE_PLATEAU_MM };
+module.exports = { analyserStl, echelonnerStl, tientSur, lire, StlInvalide, MARGE_PLATEAU_MM };

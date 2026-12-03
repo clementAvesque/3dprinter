@@ -1,0 +1,22 @@
+# printable-3d.fr — impression 3D à la demande
+# Fichier servi tel quel par Vite (dossier public/).
+
+User-agent: *
+Allow: /
+
+# Espaces personnels : rien à y indexer. Ils sont déjà derrière une connexion, mais autant éviter
+# que des adresses contenant un identifiant de devis ou de commande se retrouvent dans un index.
+Disallow: /compte
+Disallow: /devis/
+Disallow: /commande/
+Disallow: /merci
+
+# Liens à usage unique reçus par e-mail (vérification d'adresse, réinitialisation de mot de passe)
+Disallow: /verifier
+Disallow: /reinitialiser
+Disallow: /mot-de-passe-oublie
+
+# API : ne renvoie que du JSON
+Disallow: /api/
+
+Sitemap: https://printable-3d.fr/sitemap.xml

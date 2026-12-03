@@ -54,6 +54,7 @@ class Printer:
         self.last_status = {}       # dernier status brut lu sur Klipper
         self._last_fan = None
         self._fil_cache = {}        # fil prévu des gcodes absents de l'index (voir fil_prevu)
+        self._estime_cache = {}     # durée prévue des gcodes absents de l'index (voir _temps_estime)
         # enregistrement vidéo automatique de chaque impression (voir set_auto_record)
         self.auto_record = {"actif": config.AUTO_RECORD, "timelapse": config.AUTO_RECORD_TIMELAPSE}
         self.dernier_enregistrement = None  # résultat du dernier enregistrement auto arrêté
@@ -793,6 +794,39 @@ class Printer:
             self.ace.update()
         return {"ace_state": self.ace.state.state, "fils": self.ace.fils}
 
+    def _temps_estime(self, nom):
+        # durée prévue par le slicer pour le gcode `nom` (secondes) ou None : index local, sinon les
+        # métadonnées de l'imprimante (une seule requête par fichier, gardée en mémoire)
+        if not nom:
+            return None
+        with self._lock:
+            entree = self._data_of("index").get(nom) or {}
+        if entree.get("temps_estime"):
+            return entree["temps_estime"]
+        if nom not in self._estime_cache:
+            meta = self._metadata(nom, timeout=2)
+            if meta is None:
+                return None         # imprimante muette : on réessaiera au prochain état
+            self._estime_cache[nom] = meta.get("estimated_time")
+        return self._estime_cache[nom]
+
+    def _temps_restant(self, nom, ecoule, avancement):
+        # Temps restant (secondes) ou None.
+        #  - « fichier » : règle de trois sur l'avancement dans le fichier (octets lus). Très pessimiste au
+        #    début (chauffe et 1re couche lentes comptées dans le temps écoulé : 7 h annoncées pour 2 h 42),
+        #    juste vers la fin.
+        #  - « slicer » : durée prévue par le slicer moins le temps écoulé. Juste au début, mais tombe à 0
+        #    trop tôt si l'impression prend du retard (vitesse baissée, pause de chauffe).
+        # Mélange des deux, le poids du « fichier » grandissant avec l'avancement.
+        fichier = ecoule * (1 - avancement) / avancement if avancement > 0 else None
+        estime = self._temps_estime(nom)
+        if not estime:
+            return round(fichier) if fichier is not None else None
+        slicer = max(estime - ecoule, 0)
+        if fichier is None:
+            return round(slicer)
+        return round(avancement * fichier + (1 - avancement) * slicer)
+
     def data_print(self, with_image=True):
         # toutes les infos utiles pour l'impression : dernière image, position de la buse,
         # nom du fichier, températures buse et lit, couche, avancement, temps, ventilo...
@@ -810,8 +844,7 @@ class Printer:
 
         progression = round((sd.get("progress") or 0) * 100, 1)
         ecoule = round(stats.get("print_duration") or 0)
-        # temps restant estimé à partir de l'avancement
-        restant = round(ecoule * (100 - progression) / progression) if progression > 0 else None
+        restant = self._temps_restant(stats.get("filename"), ecoule, sd.get("progress") or 0)
 
         pos = tool.get("position") or [None, None, None]
         image = None

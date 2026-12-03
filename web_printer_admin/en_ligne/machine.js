@@ -64,15 +64,21 @@ const Page = {
     flux.onerror = () => setTimeout(async () => { if (flux.readyState === EventSource.CLOSED) await api('GET', '/me'); }, 3000);
   },
 
-  etat(e, enLigne) {
-    if (!e || !enLigne) {
+  etat(recu, enLigne) {
+    // imprimante qui décroche pendant une impression : dernières infos connues (commun.js, DerniereImpression)
+    const e = DerniereImpression.filtrer(Page.machine, recu, enLigne);
+    const perime = e?.perime_s != null;
+    if (perime) {
+      $('badge').className = 'badge PERDU';
+      $('badge').textContent = DerniereImpression.texte(e);
+    } else if (!e || !enLigne) {
       $('badge').className = 'badge HORS';
       $('badge').textContent = 'Hors ligne';
     } else {
       $('badge').className = `badge ${e.online === false ? 'HORS' : e.state || ''}`;
       $('badge').textContent = e.online === false ? 'Machine injoignable' : ETATS[e.state] || 'Inconnu';
     }
-    Page.rappels.etat?.(e, enLigne);
+    Page.rappels.etat?.(e, enLigne || perime);
   },
 
   afficherAgent(a) {

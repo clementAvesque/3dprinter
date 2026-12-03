@@ -11,10 +11,21 @@ const ids = computed(() => String(route.params.id).split(',').filter(Boolean)); 
 const estimation = ref(null), adresses = ref([]), choisie = ref(null), erreur = ref(''), occupe = ref(false);
 const nouvelle = ref({ nom_complet: '', ligne1: '', ligne2: '', code_postal: '', ville: '', telephone: '' });
 const ajout = ref(false);
+// acceptation des CGV : obligatoire avant de payer. Elle vaut aussi reconnaissance de l'absence de droit
+// de rétractation (pièces faites sur mesure, art. L221-28 3°), qui doit être portée à la connaissance du
+// client AVANT qu'il s'engage, pas seulement écrite dans les CGV.
+const cgv = ref(false);
 
 const euros = (cts) => (cts == null ? '—' : `${(cts / 100).toFixed(2).replace('.', ',')} €`);
 const gr = (g) => `${Math.round(g * 10) / 10}`.replace('.', ',');
 const groupee = computed(() => ids.value.length > 1);
+// version des CGV affichée dans la case : la même que celle que le serveur enregistrera avec la commande
+const versionCgv = computed(() => {
+  const v = estimation.value?.cgv_version;
+  if (!v) return '';
+  const d = new Date(`${v}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? v : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+});
 
 async function charger() {
   try {
@@ -48,7 +59,7 @@ async function payer() {
   erreur.value = '';
   occupe.value = true;
   try {
-    const { url } = await api('POST', '/commandes', { devis_ids: ids.value, adresse_id: choisie.value });
+    const { url } = await api('POST', '/commandes', { devis_ids: ids.value, adresse_id: choisie.value, cgv: true });
     window.location.assign(url);          // page de paiement Stripe
   } catch (e) {
     erreur.value = e.message;
@@ -112,7 +123,13 @@ async function payer() {
         <p v-if="estimation.economie_livraison_cts > 0" class="economie">
           Un seul colis pour tes {{ ids.length }} devis : {{ euros(estimation.economie_livraison_cts) }} de livraison en moins.</p>
         <div class="total"><span>Total</span><b>{{ euros(estimation.total_cts) }}</b></div>
-        <button class="primaire" :disabled="occupe || !choisie || ajout" @click="payer">Payer {{ euros(estimation.total_cts) }}</button>
+        <label class="choix cgv">
+          <input v-model="cgv" type="checkbox">
+          <span>J'accepte les <RouterLink to="/cgv" target="_blank">conditions générales de vente</RouterLink><template
+            v-if="versionCgv"> (version du {{ versionCgv }})</template> et je reconnais que mes pièces, fabriquées
+            sur mesure d'après mes fichiers, ne me donnent pas de droit de rétractation.</span>
+        </label>
+        <button class="primaire" :disabled="occupe || !choisie || ajout || !cgv" @click="payer">Payer {{ euros(estimation.total_cts) }}</button>
         <small class="discret">Paiement sécurisé par Stripe : tes coordonnées bancaires ne passent jamais par notre site.
           Nous vérifions chaque commande sous 10 jours ; si nous ne pouvons pas l'imprimer, tu es remboursé intégralement.</small>
       </section>
@@ -131,4 +148,5 @@ async function payer() {
 .prix div { display: flex; justify-content: space-between; }
 .prix .total { font-size: 18px; border-top: 1px solid var(--bord); padding-top: 8px; }
 .economie { margin: 0; color: var(--ok); font-size: 14px; }
+.prix .cgv { display: flex; font-size: 14px; line-height: 1.4; }
 </style>

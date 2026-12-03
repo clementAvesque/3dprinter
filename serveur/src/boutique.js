@@ -589,14 +589,16 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
   rc.get('/commandes/estimation', connecte, (req, res) => {
     const r = devisCommandables(req.client.id, idsDemandes(req.query.devis));
     if (!r.liste) return res.status(r.statut).json(r.json);
-    res.json({ ...montant(r.liste), devis: r.liste.map(devisComplet) });
+    res.json({ ...montant(r.liste), devis: r.liste.map(devisComplet), cgv_version: B.cgvVersion });
   });
 
   // commander un ou plusieurs devis découpés : le montant vient des devis (calculés par le serveur), jamais du
   // navigateur. Retourne l'adresse de la page de paiement Stripe.
   rc.post('/commandes', verifie, asynchrone(async (req, res) => {
-    const { devis_id: unSeul, devis_ids: plusieurs, adresse_id: adresseId, ...reste } = req.body || {};
+    const { devis_id: unSeul, devis_ids: plusieurs, adresse_id: adresseId, cgv, ...reste } = req.body || {};
     if (Object.keys(reste).length) return res.status(400).json({ erreur: 'champ_inconnu' });
+    // la case est cochée dans la page de paiement : sans elle, pas de commande (et donc pas de session Stripe)
+    if (cgv !== true) return res.status(400).json({ erreur: 'cgv_non_acceptees' });
     const r = devisCommandables(req.client.id, plusieurs !== undefined ? plusieurs : [unSeul]);
     if (!r.liste) return res.status(r.statut).json(r.json);
     const a = uuidValide(adresseId) ? q.adresseDuClient.get(adresseId, req.client.id) : null;
@@ -620,8 +622,9 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
     db.exec('BEGIN');
     try {
       id = Number(db.prepare(`INSERT INTO commandes (client_id, devis_id, livraison_nom, livraison_adresse, sous_total_cts,
-        livraison_cts, total_cts, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(req.client.id, r.liste[0].id, a.nom_complet, adresse, m.sous_total_cts, m.livraison_cts, m.total_cts, now).lastInsertRowid);
+        livraison_cts, total_cts, cree_le, cgv_version, cgv_acceptees_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(req.client.id, r.liste[0].id, a.nom_complet, adresse, m.sous_total_cts, m.livraison_cts, m.total_cts, now,
+          B.cgvVersion, now).lastInsertRowid);
       const lier = db.prepare('INSERT OR IGNORE INTO commande_devis (commande_id, devis_id) VALUES (?, ?)');
       for (const d of r.liste) lier.run(id, d.id);
       db.exec('COMMIT');

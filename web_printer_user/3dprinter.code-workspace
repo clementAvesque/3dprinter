@@ -1,0 +1,12 @@
+{
+	"folders": [
+		{
+			"path": ".."
+		},
+		{
+			"name": "SSH FS - printer_server",
+			"uri": "ssh://printer_server/"
+		}
+	],
+	"settings": {}
+}

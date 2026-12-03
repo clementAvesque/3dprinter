@@ -67,6 +67,7 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid color-mix(i
 .badge.PRINTING { color: var(--accent); }
 .badge.BREAK { color: var(--warn); }
 .badge.ERROR, .badge.HORS { color: var(--danger); }
+.badge.PERDU { color: var(--warn); white-space: normal; }
 
 /* ----- connexion ----- */
 .connexion { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; }

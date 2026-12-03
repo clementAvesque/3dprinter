@@ -7,6 +7,58 @@
   <meta name="description" content="Dépose tes fichiers STL, choisis la solidité et la finition, et reçois ta pièce imprimée en 3D.">
   <title>Impression 3D à la demande</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+
+  <!-- Adresse de référence de la page. Le site répond sur printable-3d.fr ET sur www : sans cette balise,
+       les moteurs y verraient deux sites au contenu identique et se partageraient le crédit. Elle est
+       réécrite à chaque changement de page par le routeur (src/router.js), toujours sur le domaine sans www. -->
+  <link rel="canonical" href="https://printable-3d.fr/">
+
+  <!-- Aperçu des liens partagés (réseaux sociaux, messageries) -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Printable 3D">
+  <meta property="og:locale" content="fr_FR">
+  <meta property="og:title" content="Impression 3D à la demande">
+  <meta property="og:description" content="Dépose tes fichiers STL, choisis la solidité et la finition, et reçois ta pièce imprimée en 3D.">
+  <meta property="og:url" content="https://printable-3d.fr/">
+  <meta name="twitter:card" content="summary">
+
+  <!-- Couleur de la barre du navigateur, accordée au thème du site (src/style.css) -->
+  <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
+
+  <!-- Données structurées : qui édite le site, et ce qu'il propose. Volontairement sobre et vérifiable —
+       pas d'adresse postale (voir les mentions légales), pas de note ni d'avis inventés. -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://printable-3d.fr/#site",
+        "url": "https://printable-3d.fr/",
+        "name": "Printable 3D",
+        "inLanguage": "fr-FR",
+        "publisher": { "@id": "https://printable-3d.fr/#editeur" }
+      },
+      {
+        "@type": "Organization",
+        "@id": "https://printable-3d.fr/#editeur",
+        "name": "Printable 3D",
+        "url": "https://printable-3d.fr/",
+        "email": "clement.avesque@printable-3d.fr",
+        "founder": { "@type": "Person", "name": "Clément AVESQUE" }
+      },
+      {
+        "@type": "Service",
+        "name": "Impression 3D à la demande",
+        "serviceType": "Impression 3D par dépôt de filament (FDM)",
+        "description": "Impression de pièces en PLA à partir des fichiers STL fournis par le client, au profil de précision ISO 2768-m.",
+        "areaServed": { "@type": "Country", "name": "France" },
+        "provider": { "@id": "https://printable-3d.fr/#editeur" }
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <div id="app"></div>

@@ -54,10 +54,21 @@ REGLAGES = {
         "process": {
             "enable_support": "1",
             "support_type": "tree(auto)",
-            "support_style": "default",
             "support_threshold_angle": "30",
             "support_on_build_plate_only": "0",
             "tree_support_auto_brim": "1",
+            # supports pensés pour le RETRAIT (02/12) : ceux d'Anycubic se décollaient mal, il fallait les
+            # arracher. Arbres « slim » (ils effleurent la pièce au lieu de l'épouser), une seule couche
+            # d'interface espacée au lieu de trois serrées (c'est elle qui soudait le support à la pièce),
+            # 0,4 mm d'air sous la pièce (2 couches, et un multiple de la hauteur de couche, contrairement
+            # aux 0,25 d'origine) et une pointe de contact plus fine. Contrepartie : le dessous des
+            # surplombs est plus rugueux. Pour revenir en arrière : interface à 3 couches espacées de 0,2.
+            "support_style": "tree_slim",
+            "support_interface_top_layers": "1",
+            "support_interface_spacing": "0.5",
+            "support_top_z_distance": "0.4",
+            "support_object_xy_distance": "100%",
+            "tree_support_tip_diameter": "0.6",
             "curr_bed_type": "Textured PEI Plate",
             # couches : 0,2 mm partout, 1re couche comprise ; Z précis (dernière couche ajustée à la hauteur exacte)
             "layer_height": "0.20",
@@ -144,26 +155,27 @@ REGLAGES = {
             "accel_to_decel_factor": "50%",
             "default_jerk": "0",
             "brim_type": "auto_brim",
+            "brim_width": "8",  # petites pièces seulement : src/orca.js, contourPour
             "enable_prime_tower": "0",
             "max_travel_detour_distance": "0",
             "exclude_object": "1",
         },
-        # PLA Haute Vitesse : 210 °C la 1re couche puis 205, débit x0,98, 19 mm³/s au plus, avance de pression 0,03.
+        # PLA ordinaire (étiquette 190-220 °C) : 215 °C la 1re couche puis 210, débit x0,98, 12 mm³/s au plus, avance de pression 0,03.
         # Ventilateur coupé sur la 1re couche, 85-100 % dès la 3e. Rétraction (prioritaire sur celle de la
         # machine) : 1,2 mm à 50 mm/s, levée en spirale de 0,2 mm, essuyage de 1,5 mm, à chaque changement de couche.
-        # (210 °C et 0,8 mm à 40 mm/s au départ : fils d'ange entre les pièces, d'où 205 °C et 1,2 mm à 50 mm/s.)
+        # (19 mm³/s et 0,8 mm à 40 mm/s au départ : fils d'ange ; 200 et 205 °C essayés, sans effet net. 12 mm³/s = débit d'Anycubic pour un PLA ordinaire.)
         "filament": {
             "filament_type": ["PLA"],
             "filament_diameter": ["1.75"],
             "filament_density": ["1.24"],
             "filament_flow_ratio": ["0.98"],
-            "filament_max_volumetric_speed": ["19"],
+            "filament_max_volumetric_speed": ["12"],
             "filament_shrink": ["100%"],
             "temperature_vitrification": ["55"],
-            "nozzle_temperature": ["205"],
-            "nozzle_temperature_initial_layer": ["210"],
+            "nozzle_temperature": ["210"],
+            "nozzle_temperature_initial_layer": ["215"],
             "nozzle_temperature_range_low": ["190"],
-            "nozzle_temperature_range_high": ["240"],
+            "nozzle_temperature_range_high": ["220"],
             "hot_plate_temp": ["60"],
             "hot_plate_temp_initial_layer": ["60"],
             "textured_plate_temp": ["60"],

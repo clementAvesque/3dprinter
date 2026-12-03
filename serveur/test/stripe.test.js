@@ -161,7 +161,7 @@ test('commande : montant pris dans le devis, page de paiement Stripe, e-mail vé
   assert.equal(d.statut, 'pret');
   assert.equal(d.commande, null);
 
-  const r = await alice.req('POST', '/commandes', { devis_id: achat.devisId, adresse_id: achat.adresseId });
+  const r = await alice.req('POST', '/commandes', { devis_id: achat.devisId, adresse_id: achat.adresseId, cgv: true });
   assert.equal(r.statut, 201, JSON.stringify(r.json));
   assert.match(r.json.url, /^https:\/\/checkout\.stripe\.test\//);
   commandeId = r.json.commande_id;
@@ -181,16 +181,24 @@ test('commande : montant pris dans le devis, page de paiement Stripe, e-mail vé
   assert.equal(appel.success_url, `https://boutique.test/merci?commande=${commandeId}`);
   assert.equal(appel.cancel_url, `https://boutique.test/devis/${achat.devisId}`);
 
+  // CGV : la case cochée dans la page de paiement est obligatoire, et son acceptation est gardée avec la
+  // commande (date + version du texte accepté) : en cas de litige, c'est au vendeur de la prouver.
+  assert.equal(c.cgv_version, '2026-12-02');
+  assert.ok(c.cgv_acceptees_le >= c.cree_le && c.cgv_acceptees_le <= Date.now(), 'date d\'acceptation gardee');
+  const sansCgv = await alice.req('POST', '/commandes', { devis_id: achat.devisId, adresse_id: achat.adresseId });
+  assert.equal(sansCgv.statut, 400);
+  assert.equal(sansCgv.json.erreur, 'cgv_non_acceptees', 'pas de commande sans acceptation des CGV');
+
   // champs inconnus (un prix envoyé par le navigateur, par ex.) refusés ; devis d'un autre : inconnu
-  assert.equal((await alice.req('POST', '/commandes', { devis_id: achat.devisId, adresse_id: achat.adresseId, total_cts: 1 })).json.erreur, 'champ_inconnu');
+  assert.equal((await alice.req('POST', '/commandes', { devis_id: achat.devisId, adresse_id: achat.adresseId, total_cts: 1, cgv: true })).json.erreur, 'champ_inconnu');
   const bob = await clientVerifie('bob@test.local');
-  assert.equal((await bob.req('POST', '/commandes', { devis_id: achat.devisId, adresse_id: achat.adresseId })).statut, 404);
+  assert.equal((await bob.req('POST', '/commandes', { devis_id: achat.devisId, adresse_id: achat.adresseId, cgv: true })).statut, 404);
 
   // e-mail pas encore confirmé : pas de commande
   const nv = new Client();
   await nv.req('POST', '/inscription', { email: 'nv@test.local', motdepasse: 'un-mot-de-passe-solide', nom: 'Nv' });
   nv.csrf = (await nv.req('POST', '/connexion', { email: 'nv@test.local', motdepasse: 'un-mot-de-passe-solide' })).json?.csrf || '';
-  assert.notEqual((await nv.req('POST', '/commandes', { devis_id: achat.devisId, adresse_id: achat.adresseId })).statut, 201);
+  assert.notEqual((await nv.req('POST', '/commandes', { devis_id: achat.devisId, adresse_id: achat.adresseId, cgv: true })).statut, 201);
 });
 
 test('webhook : signature fausse, trop vieille ou absente -> refusé, rien ne change', async () => {
@@ -228,20 +236,20 @@ test('webhook : paiement reçu -> payée, facture numérotée, e-mails ; un év�
   assert.equal(boite.length, avant, 'pas d\'e-mail en double');
 
   // devis déjà payé : pas de seconde commande ; le devis montre la commande
-  assert.equal((await alice.req('POST', '/commandes', { devis_id: achat.devisId, adresse_id: achat.adresseId })).json.erreur, 'deja_commandee');
+  assert.equal((await alice.req('POST', '/commandes', { devis_id: achat.devisId, adresse_id: achat.adresseId, cgv: true })).json.erreur, 'deja_commandee');
   assert.deepEqual((await alice.req('GET', `/devis/${achat.devisId}`)).json.commande, vueCommande(commande(commandeId)));
   assert.equal((await alice.req('DELETE', `/devis/${achat.devisId}`)).json.erreur, 'devis_commande', 'devis payé : pas supprimable');
 });
 
 test('page de paiement expirée -> abandonnée ; nouvel essai : nouvelle commande, l\'ancienne page fermée chez Stripe', async () => {
   const a2 = await devisPret(alice);
-  const r = await alice.req('POST', '/commandes', { devis_id: a2.devisId, adresse_id: a2.adresseId });
+  const r = await alice.req('POST', '/commandes', { devis_id: a2.devisId, adresse_id: a2.adresseId, cgv: true });
   const c = commande(r.json.commande_id);
   await webhook(evenement('checkout.session.expired', { id: c.stripe_session_id, metadata: { commande_id: String(c.id) } }));
   assert.equal(commande(c.id).statut, 'abandonnee');
 
   // nouvel essai alors qu'une page de paiement est encore ouverte : elle est fermée chez Stripe
-  const r2 = await alice.req('POST', '/commandes', { devis_id: a2.devisId, adresse_id: a2.adresseId });
+  const r2 = await alice.req('POST', '/commandes', { devis_id: a2.devisId, adresse_id: a2.adresseId, cgv: true });
   assert.equal(r2.statut, 201);
   // (SQLite peut redonner le numéro d'une commande supprimée : on vérifie la session Stripe et le nombre de commandes)
   const c2 = commande(r2.json.commande_id);
@@ -249,7 +257,7 @@ test('page de paiement expirée -> abandonnée ; nouvel essai : nouvelle command
   assert.notEqual(c2.stripe_session_id, c.stripe_session_id);
   const nbCommandes = () => srv.db.prepare('SELECT count(*) n FROM commande_devis WHERE devis_id = ?').get(interne('devis', a2.devisId)).n;
   assert.equal(nbCommandes(), 1, 'l\'ancienne commande abandonnée est supprimée');
-  const r3 = await alice.req('POST', '/commandes', { devis_id: a2.devisId, adresse_id: a2.adresseId });
+  const r3 = await alice.req('POST', '/commandes', { devis_id: a2.devisId, adresse_id: a2.adresseId, cgv: true });
   assert.equal(r3.statut, 201);
   assert.ok(stripe.appels.some((x) => x.chemin === `/v1/checkout/sessions/${c2.stripe_session_id}/expire`));
   const c3 = commande(r3.json.commande_id);
@@ -278,16 +286,16 @@ test('commande groupée : plusieurs devis, une seule livraison sur le poids tota
   assert.equal(e.json.devis.length, 3);
 
   // refus : doublon, liste vide, trop de devis, devis d'un autre
-  assert.equal((await alice.req('POST', '/commandes', { devis_ids: [ids[0], ids[0]], adresse_id: d1.adresseId })).json.erreur, 'devis_invalides');
-  assert.equal((await alice.req('POST', '/commandes', { devis_ids: [], adresse_id: d1.adresseId })).json.erreur, 'devis_invalides');
-  assert.equal((await alice.req('POST', '/commandes', { devis_ids: Array.from({ length: 6 }, () => crypto.randomUUID()), adresse_id: d1.adresseId })).json.erreur, 'devis_invalides', '5 devis au plus');
-  assert.equal((await alice.req('POST', '/commandes', { devis_ids: [interne('devis', ids[0])], adresse_id: d1.adresseId })).json.erreur, 'devis_invalides', 'numéro interne refusé');
+  assert.equal((await alice.req('POST', '/commandes', { devis_ids: [ids[0], ids[0]], adresse_id: d1.adresseId, cgv: true })).json.erreur, 'devis_invalides');
+  assert.equal((await alice.req('POST', '/commandes', { devis_ids: [], adresse_id: d1.adresseId, cgv: true })).json.erreur, 'devis_invalides');
+  assert.equal((await alice.req('POST', '/commandes', { devis_ids: Array.from({ length: 6 }, () => crypto.randomUUID()), adresse_id: d1.adresseId, cgv: true })).json.erreur, 'devis_invalides', '5 devis au plus');
+  assert.equal((await alice.req('POST', '/commandes', { devis_ids: [interne('devis', ids[0])], adresse_id: d1.adresseId, cgv: true })).json.erreur, 'devis_invalides', 'numéro interne refusé');
   const bob = new Client();
   bob.csrf = (await bob.req('POST', '/connexion', { email: 'bob@test.local', motdepasse: 'un-mot-de-passe-solide' })).json.csrf;
   assert.equal((await bob.req('GET', `/commandes/estimation?devis=${ids[0]}`)).statut, 404);
 
   const avant = stripe.appels.length;
-  const r = await alice.req('POST', '/commandes', { devis_ids: ids, adresse_id: d1.adresseId });
+  const r = await alice.req('POST', '/commandes', { devis_ids: ids, adresse_id: d1.adresseId, cgv: true });
   assert.equal(r.statut, 201, JSON.stringify(r.json));
   const c = commande(r.json.commande_id);
   assert.equal(c.total_cts, 1250);
@@ -306,7 +314,7 @@ test('commande groupée : plusieurs devis, une seule livraison sur le poids tota
   assert.deepEqual(detail.devis_ids, ids);
   assert.equal(detail.devis_liste.length, 3);
   for (const id of ids) assert.deepEqual((await alice.req('GET', `/devis/${id}`)).json.commande, vueCommande(commande(c.id)));
-  assert.equal((await alice.req('POST', '/commandes', { devis_id: ids[1], adresse_id: d1.adresseId })).json.erreur, 'deja_commandee');
+  assert.equal((await alice.req('POST', '/commandes', { devis_id: ids[1], adresse_id: d1.adresseId, cgv: true })).json.erreur, 'deja_commandee');
 
   // admin : gcode de chaque devis de la commande ; un devis hors commande refusé
   const admin = new Client('/api/v1');

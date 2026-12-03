@@ -54,6 +54,9 @@ const DEFAUT = {
     // adresse publique du site client, utilisée dans les liens des e-mails (jamais l'en-tête Host :
     // un attaquant pourrait sinon faire pointer le lien « mot de passe oublié » vers son site)
     urlSite: 'https://passerelle-printer-server.fly.dev',
+    // version des CGV en ligne : la date de leur dernière mise à jour (web_printer_user/front/src/pages/Cgv.vue).
+    // Enregistrée avec chaque commande. À changer EN MÊME TEMPS que le texte, sinon la trace désigne la mauvaise.
+    cgvVersion: '2026-12-02',
     prixGrammeCts: 20,                // 0,20 € par gramme de PLA
     emballageG: 50,                   // ajouté au poids des pièces pour la livraison
     livraison: [                      // poids du colis jusqu'à maxG -> prix

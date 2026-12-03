@@ -80,16 +80,25 @@ function afficherAgent(a) {
   if (!ok) { $('badge').className = 'badge HORS'; $('badge').textContent = 'Hors ligne'; }
 }
 
-function afficherEtat(e, enLigne) {
+function afficherEtat(recu, enLigne) {
+  // imprimante qui décroche pendant une impression : dernières infos connues (commun.js, DerniereImpression)
+  const e = DerniereImpression.filtrer(machine, recu, enLigne);
+  const perime = e?.perime_s != null;
   dernierEtat = e;
-  if (!e || !enLigne) {
+  $('pr-liaison').hidden = !perime;
+  if (perime) {
+    $('pr-liaison').textContent = 'L\'imprimante ne répond pas pour l\'instant (fréquent pendant une impression) : '
+      + 'dernières infos connues, temps écoulé et restant estimés. Elle continue d\'imprimer de son côté.';
+  }
+  if (!perime && (!e || !enLigne)) {
     $('badge').className = 'badge HORS';
     $('badge').textContent = 'Hors ligne';
     return;
   }
-  const etat = e.online === false ? 'HORS' : e.state;
+  const etat = perime ? 'PERDU' : e.online === false ? 'HORS' : e.state;
   $('badge').className = `badge ${etat || ''}`;
-  $('badge').textContent = e.online === false ? 'Machine injoignable' : ETATS[e.state] || 'Inconnu';
+  $('badge').textContent = perime ? DerniereImpression.texte(e)
+    : e.online === false ? 'Machine injoignable' : ETATS[e.state] || 'Inconnu';
 
   const p = e.print;
   const imprime = (e.state === 'PRINTING' || e.state === 'BREAK') && p;
