@@ -79,8 +79,10 @@ export async function api(methode, chemin, corps) {
   return json;
 }
 
-// STL d'une pièce d'un projet de la galerie (ouvert dans l'atelier pour être ajusté)
-export async function telechargerStlProjet(projetId, n) {
+// STL d'une pièce d'un projet de la galerie (ouvert dans l'atelier pour être ajusté).
+// maxOctets : plafond facultatif, pour les vignettes de la galerie — un STL de dizaines de Mo n'a pas à être
+// téléchargé en entier juste pour une image de 230 px. Au-delà, la lecture est coupée (fichier_trop_gros).
+export async function telechargerStlProjet(projetId, n, maxOctets = 0) {
   let rep;
   try {
     rep = await fetch(`${BASE}/galerie/${encodeURIComponent(projetId)}/pieces/${n}`, { credentials: 'same-origin' });
@@ -88,7 +90,24 @@ export async function telechargerStlProjet(projetId, n) {
     throw new ErreurApi(0, { erreur: 'reseau' });
   }
   if (!rep.ok) throw new ErreurApi(rep.status, (rep.headers.get('content-type') || '').includes('json') ? await rep.json() : null);
-  return rep.arrayBuffer();
+  if (!maxOctets || !rep.body) return rep.arrayBuffer();
+  const lecteur = rep.body.getReader();
+  const morceaux = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await lecteur.read();
+    if (done) break;
+    total += value.length;
+    if (total > maxOctets) {
+      await lecteur.cancel();
+      throw new ErreurApi(413, { erreur: 'fichier_trop_gros' });
+    }
+    morceaux.push(value);
+  }
+  const octets = new Uint8Array(total);
+  let o = 0;
+  for (const m of morceaux) { octets.set(m, o); o += m.length; }
+  return octets.buffer;
 }
 
 // envoi d'un STL avec la progression (fetch ne la donne pas pour les envois)

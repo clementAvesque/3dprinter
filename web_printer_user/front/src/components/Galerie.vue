@@ -6,6 +6,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useAtelier } from '../stores/atelier.js';
 import { api } from '../api.js';
+import ApercuProjet from './ApercuProjet.vue';
 
 const props = defineProps({ ouverte: Boolean });
 const emit = defineEmits(['fermer', 'ouvert']);
@@ -16,6 +17,7 @@ const etat = ref('');                 // chargement | pret | erreur
 const recherche = ref('');
 const ouverture = ref({ id: null, erreur: '', projet: null });   // projet en cours d'ouverture dans l'atelier
 const fermer = ref(null);
+const survol = ref(null);             // projet survolé : son aperçu 3D tourne, les autres restent immobiles
 
 const mm = (v) => `${Math.round(v * 10) / 10}`.replace('.', ',');
 const euros = (cts) => (cts == null ? '—' : `${(cts / 100).toFixed(2).replace('.', ',')} €`);
@@ -100,9 +102,12 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', touche); document.
         <ul v-else class="grille">
           <li v-for="p in visibles" :key="p.id">
             <button class="projet" type="button" :disabled="!ouvrable(p) || !!ouverture.id" :aria-busy="ouverture.id === p.id"
-                    :title="ouvrable(p) ? 'Ouvrir sur mon plateau pour l\'ajuster' : 'Ce projet n\'est plus disponible'" @click="ouvrir(p)">
+                    :title="ouvrable(p) ? 'Ouvrir sur mon plateau pour l\'ajuster' : 'Ce projet n\'est plus disponible'" @click="ouvrir(p)"
+                    @mouseenter="survol = p.id" @mouseleave="survol = survol === p.id ? null : survol"
+                    @focus="survol = p.id" @blur="survol = survol === p.id ? null : survol">
               <span class="vignette" aria-hidden="true">
-                <svg viewBox="0 0 64 64" width="56" height="56"><path d="M32 6l22 12v28L32 58 10 46V18z M32 6v52 M10 18l22 12 22-12" fill="none"
+                <ApercuProjet v-if="ouvrable(p)" :projet="p.id" :tourne="survol === p.id" />
+                <svg v-else viewBox="0 0 64 64" width="56" height="56"><path d="M32 6l22 12v28L32 58 10 46V18z M32 6v52 M10 18l22 12 22-12" fill="none"
                   stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/></svg>
                 <small>{{ mm(plusGrande(p)[0]) }} × {{ mm(plusGrande(p)[1]) }} × {{ mm(plusGrande(p)[2]) }} mm</small>
               </span>
@@ -146,9 +151,10 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', touche); document.
   border: 1px solid var(--bord); background: var(--fond-carte); transition: border-color .15s, transform .15s, box-shadow .15s; }
 .projet:not(:disabled):hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 10px 26px rgba(0, 0, 0, .12); }
 .projet[aria-busy="true"] { border-color: var(--accent); opacity: 1; }
-.vignette { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; aspect-ratio: 4 / 3; color: var(--accent);
+/* position: relative — l'aperçu 3D (ApercuProjet) remplit la vignette, les dimensions se posent par-dessus */
+.vignette { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; color: var(--accent);
   background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--accent) 14%, var(--fond-vue)), var(--fond-vue)); }
-.vignette small { color: var(--discret); font-size: 12px; }
+.vignette small { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; color: var(--discret); font-size: 12px; }
 .infos { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px 14px; min-width: 0; }
 .titre { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .auteur { color: var(--accent); font-size: 13px; }

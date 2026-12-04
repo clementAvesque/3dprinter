@@ -7,6 +7,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import Plateau3D from '../components/Plateau3D.vue';
 import PopupReglages from '../components/PopupReglages.vue';
+import PopupModeles from '../components/PopupModeles.vue';
 import ModaleConnexion from '../components/ModaleConnexion.vue';
 import Galerie from '../components/Galerie.vue';
 import { useAtelier, ECHELLE_MIN, ECHELLE_MAX } from '../stores/atelier.js';
@@ -33,6 +34,7 @@ const panneau = ref(null);
 const marges = ref({ gauche: 0, haut: 0, bas: 0 });
 const telephone = ref(false);
 const galerieOuverte = ref(false);
+const modelesOuverts = ref(false);    // fenêtre « où trouver des modèles 3D »
 let observateur;
 function mesurer() {
   const p = panneau.value?.getBoundingClientRect();
@@ -174,6 +176,24 @@ function apresConnexion() {
           <span>ou clique pour les choisir · plusieurs fichiers possibles · 100 Mo max chacun</span>
         </div>
 
+        <!-- Deux façons de commencer, au même niveau : ses propres fichiers, OU un projet déjà imprimé.
+             Le séparateur les pose en alternative ; la suite du panneau se lit ensuite de haut en bas
+             (pièces, réglages, découper). -->
+        <p class="ou">ou</p>
+
+        <!-- Carte-bouton : toute la surface est cliquable et teintée de la couleur d'accent, pour qu'on
+             voie qu'elle ouvre quelque chose. Pas de <h2> ici : un bouton ne peut pas contenir de titre.
+             La flèche flottante du bas reste disponible. -->
+        <button class="carte galerie-entree" type="button" aria-haspopup="dialog" @click="galerieOuverte = true">
+          <span class="texte">
+            <strong>Parcourir les projets réalisés</strong>
+            <span>Pars d'un projet déjà imprimé et ajuste-le sur ton plateau.</span>
+          </span>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+
         <ul v-if="atelier.erreurs.length" class="erreurs">
           <li v-for="e in atelier.erreurs" :key="e" class="erreur">{{ e }}</li>
         </ul>
@@ -223,8 +243,28 @@ function apresConnexion() {
           <button class="secondaire" @click="reglagesOuverts = true">Modifier</button>
         </div>
 
+        <!-- Découper au bas du panneau, après les réglages : le même bouton que celui de l'en-tête, pour
+             l'avoir sous la main une fois les réglages relus sans remonter en haut de page. -->
+        <button class="primaire decouper-panneau" :disabled="!peutDecouper" @click="decouper">
+          {{ envoi ? 'Envoi…' : 'Découper' }}
+        </button>
+
         <p v-if="envoi" class="info">{{ envoi.etape }} <b>{{ envoi.pct }} %</b></p>
         <p v-if="erreur" class="erreur" role="alert">{{ erreur }}</p>
+
+        <!-- Rubrique de fin de panneau : le visiteur qui arrive sans fichier et qui n'a rien trouvé dans
+             la galerie a quand même une porte de sortie. Carte neutre, pour rester derrière « Découper »
+             (bleu plein) et « Parcourir les projets réalisés » (bleu clair) dans la hiérarchie. -->
+        <button class="carte modeles-entree" type="button" aria-haspopup="dialog" @click="modelesOuverts = true">
+          <span class="texte">
+            <strong>Où trouver des modèles 3D</strong>
+            <span>Printables, MakerWorld, Thingiverse… des milliers de fichiers prêts à imprimer.</span>
+          </span>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+
         <p class="discret petit">Le poids et le prix exacts sont calculés au moment de la découpe.
           Expédition sous 2 semaines en général, 2 mois au plus.</p>
         <nav class="liens-legaux">
@@ -247,6 +287,7 @@ function apresConnexion() {
   <Galerie :ouverte="galerieOuverte" @fermer="galerieOuverte = false" @ouvert="replie = false" />
   <PopupReglages :ouvert="reglagesOuverts" :reglages="atelier.reglages"
                  @fermer="reglagesOuverts = false" @valider="appliquerReglages" />
+  <PopupModeles :ouvert="modelesOuverts" @fermer="modelesOuverts = false" />
   <ModaleConnexion :ouvert="connexionOuverte" @fermer="connexionOuverte = false" @connecte="apresConnexion" />
 </template>
 
@@ -277,6 +318,33 @@ function apresConnexion() {
 .etiquette span { color: var(--discret); }
 .legende-vue { display: flex; flex-direction: column; gap: 4px; padding: 6px 10px; border-radius: 10px; font-size: 13px; color: var(--discret);
   background: color-mix(in srgb, var(--fond-carte) 70%, transparent); }
+
+/* « ——— ou ——— » : les traits occupent toute la place laissée par le mot */
+.ou { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--discret); font-size: 13px; }
+.ou::before, .ou::after { content: ''; flex: 1; height: 1px; background: var(--bord-fort); }
+
+.galerie-entree { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--bord));
+  background: color-mix(in srgb, var(--accent) 13%, var(--fond-carte));
+  transition: background .15s, border-color .15s, transform .15s; }
+.galerie-entree:hover { border-color: var(--accent); transform: translateY(-1px);
+  background: color-mix(in srgb, var(--accent) 22%, var(--fond-carte)); }
+.galerie-entree .texte { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.galerie-entree strong { font-size: 16px; color: var(--accent); }
+.galerie-entree .texte span { color: var(--discret); font-size: 13px; }
+.galerie-entree svg { flex: none; color: var(--accent); }
+
+.modeles-entree { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; margin-top: 2px;
+  transition: background .15s, border-color .15s, transform .15s; }
+.modeles-entree:hover { border-color: var(--accent); transform: translateY(-1px);
+  background: color-mix(in srgb, var(--accent) 7%, var(--fond-carte)); }
+.modeles-entree .texte { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.modeles-entree strong { font-size: 15px; color: var(--accent); }
+.modeles-entree .texte span { color: var(--discret); font-size: 13px; line-height: 1.4; }
+.modeles-entree svg { flex: none; color: var(--accent); }
+
+.decouper-panneau { width: 100%; margin: 4px 0 2px; }
+.decouper-panneau:disabled { opacity: .5; cursor: not-allowed; }
 
 .fleche-galerie { position: fixed; z-index: 4; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
   padding: 10px 18px 10px 14px; border-radius: 999px; border: 1px solid var(--bord); font-weight: 600; color: var(--texte);
