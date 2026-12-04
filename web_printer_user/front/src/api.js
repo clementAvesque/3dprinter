@@ -79,13 +79,15 @@ export async function api(methode, chemin, corps) {
   return json;
 }
 
-// STL d'une pièce d'un projet de la galerie (ouvert dans l'atelier pour être ajusté).
-// maxOctets : plafond facultatif, pour les vignettes de la galerie — un STL de dizaines de Mo n'a pas à être
-// téléchargé en entier juste pour une image de 230 px. Au-delà, la lecture est coupée (fichier_trop_gros).
-export async function telechargerStlProjet(projetId, n, maxOctets = 0) {
+// STL d'une pièce d'un projet de la galerie.
+// apercu   : demande le maillage allégé que le serveur garde pour les vignettes, au lieu du fichier complet.
+//            L'atelier, lui, prend toujours le vrai fichier : c'est celui-là qu'on imprimera.
+// maxOctets: plafond facultatif ; au-delà la lecture est coupée (fichier_trop_gros).
+export async function telechargerStlProjet(projetId, n, { apercu = false, maxOctets = 0 } = {}) {
+  const chemin = `${BASE}/galerie/${encodeURIComponent(projetId)}/pieces/${n}${apercu ? '/apercu' : ''}`;
   let rep;
   try {
-    rep = await fetch(`${BASE}/galerie/${encodeURIComponent(projetId)}/pieces/${n}`, { credentials: 'same-origin' });
+    rep = await fetch(chemin, { credentials: 'same-origin' });
   } catch {
     throw new ErreurApi(0, { erreur: 'reseau' });
   }

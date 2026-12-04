@@ -17,11 +17,13 @@ const Busboy = require('busboy');
 const { asynchrone } = require('./auth');
 const S = require('./securite');
 const { analyserStl, tientSur, StlInvalide } = require('./stl');
+const { reduirePourApercu } = require('./apercu-maillage');
 const { ErreurPaiement } = require('./paiements');
 const { creerDecoupeur } = require('./orca');
 const { creerPlaques } = require('./plaques');
 
 const gzip = promisify(zlib.gzip);
+const gunzip = promisify(zlib.gunzip);
 const JOUR = 864e5;
 const STATUTS_EN_COURS = ['payee', 'validee', 'dans_un_lot', 'en_impression', 'suspendue', 'imprimee'];
 const STATUTS_ENVOI = ['validee', 'dans_un_lot', 'en_impression', 'suspendue', 'imprimee'];
@@ -248,6 +250,8 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
     if (!f.chemin) return;
     const absolu = path.join(config.donnees, f.chemin);
     if (absolu.startsWith(path.join(config.donnees, 'stl') + path.sep)) fs.rmSync(absolu, { force: true });
+    // le maillage d'aperçu tiré de ce fichier n'a plus d'objet (il sera recalculé si le fichier revient)
+    fs.rmSync(path.join(config.donnees, 'apercus', `${f.id}.stl.gz`), { force: true });
   }
 
   // fichier effacé : la ligne reste si un devis y fait référence (historique), sans le contenu
@@ -725,6 +729,48 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
     res.set({ 'Content-Type': 'model/stl', 'Cache-Control': 'private, max-age=600' });
     fs.createReadStream(path.join(config.donnees, r.p.chemin)).pipe(zlib.createGunzip()).on('error', () => res.destroy()).pipe(res);
   });
+
+  // Maillage d'aperçu : la même pièce, allégée pour la vignette de la galerie (src/apercu-maillage.js).
+  // Un STL de la galerie peut peser des dizaines de Mo — « panda roux amovible » en fait 36,6 — qu'on ne va
+  // pas faire télécharger pour une image de 230 px. Le maillage réduit est calculé une seule fois puis gardé
+  // sur le volume, à côté des STL ; il est rangé par fichier, donc partagé par toutes les publications qui
+  // reprennent la même pièce. En dessous de 2 Mo le fichier part tel quel, il n'y a rien à gagner.
+  const dossierApercus = path.join(config.donnees, 'apercus');
+  const apercusEnCours = new Map();     // fichier_id -> Promise : deux visiteurs ne le calculent pas deux fois
+
+  function apercuMaillage(fichierId, chemin) {
+    const cible = path.join(dossierApercus, `${fichierId}.stl.gz`);
+    if (fs.existsSync(cible)) return Promise.resolve(cible);
+    if (!apercusEnCours.has(fichierId)) {
+      apercusEnCours.set(fichierId, (async () => {
+        const brut = await gunzip(await fs.promises.readFile(path.join(config.donnees, chemin)));
+        const allege = reduirePourApercu(brut);
+        await fs.promises.mkdir(dossierApercus, { recursive: true });
+        // écriture puis renommage : un autre visiteur ne peut jamais lire un fichier à moitié écrit
+        const tmp = `${cible}.${process.pid}.tmp`;
+        await fs.promises.writeFile(tmp, await gzip(allege));
+        await fs.promises.rename(tmp, cible);
+        return cible;
+      })().finally(() => apercusEnCours.delete(fichierId)));
+    }
+    return apercusEnCours.get(fichierId);
+  }
+
+  rc.get('/galerie/:id/pieces/:n/apercu', limiteStlGalerie, asynchrone(async (req, res) => {
+    const r = pieceDuProjet(String(req.params.id), Number(req.params.n));
+    if (!r) return res.status(404).json({ erreur: 'projet_inconnu' });
+    let cible;
+    try {
+      cible = await apercuMaillage(r.p.fichier_id, r.p.chemin);
+    } catch (e) {
+      // fichier illisible ou maillage refusé : le visiteur garde le cube générique, les admins sont prévenus
+      console.warn(`[galerie] aperçu impossible pour le fichier ${r.p.fichier_id} : ${e.message}`);
+      return res.status(422).json({ erreur: 'apercu_indisponible' });
+    }
+    // immuable : le maillage ne dépend que du fichier, qui ne change jamais une fois déposé
+    res.set({ 'Content-Type': 'model/stl', 'Cache-Control': 'private, max-age=86400, immutable' });
+    fs.createReadStream(cible).pipe(zlib.createGunzip()).on('error', () => res.destroy()).pipe(res);
+  }));
 
   // choisir un projet : devis à son nom, mêmes pièces et réglages, découpé à nouveau (profil d'impression actuel)
   rc.post('/galerie/:id/devis', connecte, (req, res) => {

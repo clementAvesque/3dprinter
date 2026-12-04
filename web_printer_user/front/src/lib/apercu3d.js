@@ -18,10 +18,11 @@ import { lireOctets } from './stl.js';
 export const LARGEUR = 320;                 // taille du rendu, en pixels ; même proportion que .vignette (4/3)
 export const HAUTEUR = 240;
 
-// Plafond du chargement AUTOMATIQUE, celui qui part tout seul quand la carte approche de l'écran : imposer
-// 38 Mo à un visiteur sur mobile pour une image de 230 px qu'il n'a pas demandée serait brutal. Au survol,
-// en revanche, il n'y a pas de plafond : pointer une carte est un geste volontaire, et un projet de la
-// galerie mérite d'être vu quelle que soit sa taille (constaté le 04/12 : « panda roux », 38,4 Mo).
+// Filet de sécurité du chargement AUTOMATIQUE, celui qui part tout seul quand la carte approche de l'écran.
+// Il ne devrait plus servir : le serveur rend un maillage allégé (/galerie/:id/pieces/:n/apercu), qui pèse
+// quelques centaines de Ko. Il ne joue que si cette route manque et qu'on retombe sur le fichier complet —
+// imposer 38 Mo à un visiteur sur mobile pour une image de 230 px qu'il n'a pas demandée serait brutal.
+// Au survol il n'y a pas de plafond : pointer une carte est un geste volontaire.
 export const MAX_AUTO_OCTETS = 16 * 1024 * 1024;
 
 const css = (n, d) => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || d;
@@ -86,7 +87,16 @@ export function dessiner(cible, geo, angle) {
  * maxOctets : plafond de téléchargement ; 0 (par défaut) pour ne pas plafonner.
  */
 export async function chargerGeometrie(id, n, maxOctets = 0) {
-  const { geometrie } = lireOctets(await telechargerStlProjet(id, n, maxOctets), `projet-${id}-${n}.stl`);
+  // Le maillage d'aperçu du serveur d'abord : même forme, des dizaines de fois plus léger (36,6 Mo -> 1,3 Mo
+  // sur « panda roux »). S'il manque — serveur plus ancien, ou fichier qu'il n'a pas su alléger — on retombe
+  // sur le fichier complet, avec son plafond.
+  let octets;
+  try {
+    octets = await telechargerStlProjet(id, n, { apercu: true });
+  } catch {
+    octets = await telechargerStlProjet(id, n, { maxOctets });
+  }
+  const { geometrie } = lireOctets(octets, `projet-${id}-${n}.stl`);
   geometrie.computeBoundingSphere();
   return geometrie;
 }
