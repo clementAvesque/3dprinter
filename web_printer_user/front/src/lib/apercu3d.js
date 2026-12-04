@@ -17,7 +17,12 @@ import { lireOctets } from './stl.js';
 
 export const LARGEUR = 320;                 // taille du rendu, en pixels ; même proportion que .vignette (4/3)
 export const HAUTEUR = 240;
-const MAX_OCTETS = 16 * 1024 * 1024;        // un STL plus gros n'est pas téléchargé pour une image de 230 px
+
+// Plafond du chargement AUTOMATIQUE, celui qui part tout seul quand la carte approche de l'écran : imposer
+// 38 Mo à un visiteur sur mobile pour une image de 230 px qu'il n'a pas demandée serait brutal. Au survol,
+// en revanche, il n'y a pas de plafond : pointer une carte est un geste volontaire, et un projet de la
+// galerie mérite d'être vu quelle que soit sa taille (constaté le 04/12 : « panda roux », 38,4 Mo).
+export const MAX_AUTO_OCTETS = 16 * 1024 * 1024;
 
 const css = (n, d) => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || d;
 
@@ -78,9 +83,10 @@ export function dessiner(cible, geo, angle) {
 /**
  * Géométrie de la pièce `n` du projet `id`, prête à être dessinée. Neuve à chaque appel : l'appelant
  * appelle dispose() dès qu'il n'en a plus besoin.
+ * maxOctets : plafond de téléchargement ; 0 (par défaut) pour ne pas plafonner.
  */
-export async function chargerGeometrie(id, n) {
-  const { geometrie } = lireOctets(await telechargerStlProjet(id, n, MAX_OCTETS), `projet-${id}-${n}.stl`);
+export async function chargerGeometrie(id, n, maxOctets = 0) {
+  const { geometrie } = lireOctets(await telechargerStlProjet(id, n, maxOctets), `projet-${id}-${n}.stl`);
   geometrie.computeBoundingSphere();
   return geometrie;
 }

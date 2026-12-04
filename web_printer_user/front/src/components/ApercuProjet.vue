@@ -9,8 +9,12 @@
 //  - le STL n'est téléchargé que lorsque la carte approche de l'écran (IntersectionObserver) ;
 //  - la géométrie est libérée dès l'image peinte, et rechargée au survol (le navigateur la garde en cache
 //    10 min). Les pixels, eux, restent dans le canevas : une vignette immobile ne coûte plus rien.
+//
+// Le chargement automatique est plafonné (MAX_AUTO_OCTETS), le survol ne l'est pas : pointer une carte est
+// un geste volontaire. Un très gros projet n'a donc pas d'aperçu tant qu'on ne l'a pas survolé une fois ;
+// ensuite ses pixels restent et la vignette l'affiche immobile, comme les autres.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { HAUTEUR, LARGEUR, chargerGeometrie, dessiner, oublier } from '../lib/apercu3d.js';
+import { HAUTEUR, LARGEUR, MAX_AUTO_OCTETS, chargerGeometrie, dessiner, oublier } from '../lib/apercu3d.js';
 
 const props = defineProps({
   projet: { type: String, required: true },   // uuid de la publication
@@ -21,6 +25,7 @@ const props = defineProps({
 const ANGLE_REPOS = 0.6;                      // de trois quarts, comme sur le plateau
 const canevas = ref(null);
 const dessine = ref(false);                   // une image a été peinte : le cube générique s'efface
+const chargement = ref(false);                // téléchargement demandé par un survol : il peut durer
 
 let geo = null;
 let angle = ANGLE_REPOS;
@@ -62,10 +67,14 @@ async function montrer(garder) {
   const mien = ++jeton;
   if (!geo) {
     let g;
+    // le survol ne plafonne pas : un gros projet vaut la seconde d'attente qu'on lui a accordée
+    chargement.value = garder;
     try {
-      g = await chargerGeometrie(props.projet, props.piece);
+      g = await chargerGeometrie(props.projet, props.piece, garder ? 0 : MAX_AUTO_OCTETS);
     } catch {
       return;
+    } finally {
+      if (mien === jeton) chargement.value = false;
     }
     if (mien !== jeton) { g.dispose(); return; }
     geo = g;
@@ -81,6 +90,7 @@ watch(() => props.tourne, (t) => {
   angle = ANGLE_REPOS;
   peindre();                                  // revient à la pose de départ, immobile
   jeton += 1;                                 // un chargement encore en vol ne servira plus
+  chargement.value = false;                   // son « finally » ne s'en chargera plus : le jeton a changé
   liberer();
 });
 
@@ -105,10 +115,13 @@ onBeforeUnmount(() => {
 <template>
   <span class="apercu">
     <canvas ref="canevas" :width="LARGEUR" :height="HAUTEUR" :class="{ vu: dessine }"></canvas>
-    <svg v-if="!dessine" class="cube" viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">
-      <path d="M32 6l22 12v28L32 58 10 46V18z M32 6v52 M10 18l22 12 22-12" fill="none"
-            stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
-    </svg>
+    <span v-if="!dessine" class="attente">
+      <svg class="cube" viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">
+        <path d="M32 6l22 12v28L32 58 10 46V18z M32 6v52 M10 18l22 12 22-12" fill="none"
+              stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+      </svg>
+      <small v-if="chargement">aperçu…</small>
+    </span>
   </span>
 </template>
 
@@ -116,6 +129,7 @@ onBeforeUnmount(() => {
 .apercu { position: absolute; inset: 0; display: grid; place-items: center; }
 canvas { width: 100%; height: 100%; opacity: 0; transition: opacity .3s; }
 canvas.vu { opacity: 1; }
-.cube { position: absolute; }
+.attente { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.attente small { font-size: 11px; color: var(--discret); }
 @media (prefers-reduced-motion: reduce) { canvas { transition: none; } }
 </style>
