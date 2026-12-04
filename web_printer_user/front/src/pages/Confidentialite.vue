@@ -20,7 +20,7 @@ const MAJ = '2 décembre 2026';
       elles sont gardées et les droits dont tu disposes. Le responsable du traitement est
       Clément AVESQUE, éditeur du site
       (voir les <RouterLink to="/mentions-legales">mentions légales</RouterLink>).
-      Pour toute question ou demande : clement.avesque@printable-3d.fr.
+      Pour toute question ou demande : contact@printable-3d.fr.
     </p>
 
     <h2>1. Ce qui est recueilli</h2>
@@ -108,7 +108,7 @@ const MAJ = '2 décembre 2026';
     <h2>6. Tes droits</h2>
     <p>
       Tu disposes d'un droit d'accès, de rectification, d'effacement, de limitation, d'opposition et de
-      portabilité sur tes données. Écris à clement.avesque@printable-3d.fr : une réponse
+      portabilité sur tes données. Écris à contact@printable-3d.fr : une réponse
       te sera apportée sous un mois. Si elle ne te convient pas, tu peux saisir la Commission nationale de
       l'informatique et des libertés (CNIL), 3 place de Fontenoy, TSA 80715, 75334 Paris Cedex 07 —
       <a href="https://www.cnil.fr" rel="noopener" target="_blank">cnil.fr</a>.

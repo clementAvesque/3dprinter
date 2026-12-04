@@ -27,7 +27,7 @@ const MAJ = '2 décembre 2026';
     <h2>2. Identité du vendeur</h2>
     <p>
       Clément AVESQUE, entrepreneur individuel.
-      Contact : clement.avesque@printable-3d.fr.
+      Contact : contact@printable-3d.fr.
       TVA non applicable, article 293 B du code général des impôts.<br>
       <mark class="a-completer">À compléter avant l'ouverture de la boutique : numéro SIRET (immatriculation) et adresse de l'entreprise.</mark>
     </p>
@@ -173,7 +173,7 @@ const MAJ = '2 décembre 2026';
 
     <h2>14. Réclamations et médiation</h2>
     <p>
-      Toute réclamation peut être adressée à clement.avesque@printable-3d.fr. En cas de
+      Toute réclamation peut être adressée à contact@printable-3d.fr. En cas de
       désaccord persistant, le client consommateur peut recourir gratuitement au médiateur de la
       consommation : <mark class="a-completer">[nom, adresse et site du médiateur retenu]</mark>,
       conformément aux articles L612-1 et suivants du code de la consommation. Il peut également utiliser
