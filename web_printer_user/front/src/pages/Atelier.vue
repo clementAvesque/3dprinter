@@ -137,6 +137,7 @@ function apresConnexion() {
   </Teleport>
 
   <main class="atelier" :class="{ replie }">
+    <h1 class="hors-ecran">Impression 3D à la demande : dépose tes fichiers STL et reçois tes pièces</h1>
     <!-- le plateau 3D : fond de toute la page -->
     <section class="scene">
       <Plateau3D :plateau="plateau" :pieces="atelier.pieces" :places="atelier.rangement.places" :hors="atelier.rangement.hors"
@@ -268,6 +269,8 @@ function apresConnexion() {
         <p class="discret petit">Le poids et le prix exacts sont calculés au moment de la découpe.
           Expédition sous 2 semaines en général, 2 mois au plus.</p>
         <nav class="liens-legaux">
+          <RouterLink to="/impression-3d">Impression 3D</RouterLink>
+          <RouterLink to="/projets-iot">Projets IoT</RouterLink>
           <RouterLink to="/cgv">CGV</RouterLink>
           <RouterLink to="/mentions-legales">Mentions légales</RouterLink>
           <RouterLink to="/confidentialite">Confidentialité</RouterLink>

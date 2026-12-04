@@ -57,6 +57,9 @@ input:not([type=range]) { width: 100%; padding: 10px 12px; border-radius: 10px; 
 .lien { color: var(--accent); text-decoration: none; }
 .lien:hover { text-decoration: underline; }
 .discret { color: var(--discret); }
+/* lu par les lecteurs d'écran et les moteurs, invisible à l'écran : sert aux titres des pages-outils */
+.hors-ecran { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap; border: 0; }
 .erreur { color: var(--danger); margin: 0; }
 .info { margin: 0; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .carte { padding: 16px; border: 1px solid var(--bord); border-radius: 14px; background: var(--fond-carte); }
@@ -106,4 +109,79 @@ input:not([type=range]) { width: 100%; padding: 10px 12px; border-radius: 10px; 
   .entete { padding: 10px 16px; gap: 10px; }
   .marque span, .bouton-compte span { display: none; }
   .bouton-compte { padding: 9px 11px; }
+}
+
+/* ----- pages de contenu (impression 3D, projets IoT) -----
+   Blocs partagés par ces deux pages : bandeau d'accroche, chiffres, étapes, cartes, questions dépliables
+   et bande d'appel. Elles sont plus larges que les pages de texte légal, qui restent en colonne étroite. */
+.page-contenu { width: 100%; max-width: 980px; margin: 0 auto; padding: 24px 16px 48px;
+  display: flex; flex-direction: column; gap: 40px; line-height: 1.55; }
+.page-contenu section { display: flex; flex-direction: column; gap: 14px; }
+.page-contenu h2 { font-size: 21px; margin: 0; }
+.page-contenu h3 { font-size: 16px; margin: 0; }
+.page-contenu p { margin: 0; }
+
+/* bandeau d'accroche : texte à gauche, illustration à droite */
+.page-contenu .accroche { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 32px; align-items: center; }
+.accroche h1 { font-size: clamp(26px, 4vw, 36px); line-height: 1.2; margin: 0 0 14px; }
+.accroche .intro { font-size: 17px; color: var(--texte); }
+.accroche figure { margin: 0; }
+.accroche svg { width: 100%; height: auto; display: block; }
+
+/* appels à l'action */
+.appel { display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: 12px;
+  background: var(--accent); color: var(--accent-texte); font-weight: 600; text-decoration: none; width: fit-content; }
+.appel:hover { filter: brightness(1.08); }
+.appel.discrete { background: transparent; color: var(--accent); border: 1px solid var(--bord-fort); }
+.appel.discrete:hover { border-color: var(--accent); filter: none; }
+.appels { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+
+/* chiffres clés */
+.page-contenu .chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.chiffre { padding: 16px; border: 1px solid var(--bord); border-radius: 14px; background: var(--fond-carte); }
+.chiffre b { display: block; font-size: 24px; line-height: 1.1; color: var(--accent); }
+.chiffre span { font-size: 13px; color: var(--discret); }
+
+/* cartes (exemples, prestations) */
+.blocs { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.bloc { padding: 18px; border: 1px solid var(--bord); border-radius: 16px; background: var(--fond-carte);
+  display: flex; flex-direction: column; gap: 8px; }
+.bloc svg { width: 40px; height: 40px; color: var(--accent); }
+.bloc h3 { font-size: 15px; }
+.bloc p { font-size: 14px; color: var(--discret); }
+
+/* étapes numérotées */
+.etapes { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; counter-reset: etape; }
+.etape { position: relative; padding: 18px 18px 18px 56px; border: 1px solid var(--bord); border-radius: 16px;
+  background: var(--fond-carte); }
+.etape::before { counter-increment: etape; content: counter(etape); position: absolute; left: 16px; top: 16px;
+  width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-weight: 700; font-size: 14px; }
+.etape b { display: block; margin-bottom: 4px; }
+.etape span { font-size: 14px; color: var(--discret); }
+
+/* tableaux de la page */
+.page-contenu table { border-collapse: collapse; font-size: 14px; width: 100%; max-width: 520px; }
+.page-contenu th, .page-contenu td { border: 1px solid var(--bord); padding: 8px 12px; text-align: left; }
+.page-contenu thead th { background: var(--fond-champ); }
+
+/* questions dépliables */
+.question { border: 1px solid var(--bord); border-radius: 12px; background: var(--fond-carte); padding: 0 16px; }
+.question + .question { margin-top: 10px; }
+.question summary { cursor: pointer; padding: 14px 0; font-weight: 600; list-style: none; display: flex;
+  justify-content: space-between; align-items: center; gap: 12px; }
+.question summary::-webkit-details-marker { display: none; }
+.question summary::after { content: '+'; color: var(--accent); font-size: 20px; line-height: 1; }
+.question[open] summary::after { content: '−'; }
+.question p { padding-bottom: 16px; font-size: 14px; color: var(--discret); }
+
+/* bande d'appel en fin de page */
+.bande { padding: 28px; border-radius: 20px; text-align: center; align-items: center;
+  background: color-mix(in srgb, var(--accent) 10%, var(--fond-carte)); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+.bande h2 { font-size: 22px; }
+.bande p { color: var(--discret); max-width: 520px; }
+
+@media (max-width: 720px) {
+  .accroche { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .accroche figure { order: -1; max-width: 320px; }
 }

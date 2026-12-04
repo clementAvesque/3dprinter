@@ -29,6 +29,8 @@ onMounted(() => session.charger());
   </header>
   <RouterView />
   <footer v-if="!atelier" class="pied">
+    <RouterLink to="/impression-3d">Impression 3D</RouterLink>
+    <RouterLink to="/projets-iot">Projets IoT</RouterLink>
     <RouterLink to="/cgv">CGV</RouterLink>
     <RouterLink to="/mentions-legales">Mentions légales</RouterLink>
     <RouterLink to="/confidentialite">Confidentialité</RouterLink>
