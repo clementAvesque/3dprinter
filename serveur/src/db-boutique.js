@@ -270,6 +270,10 @@ function schemaBoutique(db) {
   // acceptation des CGV, cochée avant le paiement (src/boutique.js). On garde la date ET la version du texte
   // accepté : en cas de litige c'est au vendeur de prouver ce que le client a accepté, et les CGV changeront.
   // Vide pour les commandes d'avant cette case.
+  // bascule : l'angle qui choisit la face posee sur le plateau (rotation autour de X), a cote de
+  // rotation_deg qui ne tourne la piece qu'a plat. Les deux sont appliques au maillage a la decoupe.
+  ajouterColonne('devis_pieces', 'bascule_deg', 'REAL NOT NULL DEFAULT 0');
+
   ajouterColonne('commandes', 'cgv_version', 'TEXT');
   ajouterColonne('commandes', 'cgv_acceptees_le', 'INTEGER');
 

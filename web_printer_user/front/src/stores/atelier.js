@@ -2,7 +2,7 @@ import { defineStore } from 'pinia';
 import { markRaw } from 'vue';
 import { api, telechargerStlProjet } from '../api.js';
 import { lireStl, lireOctets } from '../lib/stl.js';
-import { ranger, choisirImprimante, tient, echelleMax, empreinte } from '../lib/rangement.js';
+import { ranger, choisirImprimante, tient, echelleMax, encombrement } from '../lib/rangement.js';
 
 let suivant = 1;
 
@@ -26,7 +26,8 @@ export const useAtelier = defineStore('atelier', {
       return choisirImprimante(s.imprimantes, s.pieces);
     },
     trop_grandes(s) {
-      return s.pieces.filter((p) => !s.imprimantes.some((i) => i.disponible && tient(empreinte(p.dims, p.angle), i.plateau_mm)));
+      return s.pieces.filter((p) => !s.imprimantes.some((i) => i.disponible
+        && tient(encombrement(p.dims, p.angle, p.bascule), i.plateau_mm)));
     },
     trop_petites: (s) => s.pieces.filter((p) => Math.max(...p.dims) < 1),
     // plus grand multiplicateur de taille possible pour une pièce (meilleure imprimante disponible, marges comprises)
@@ -51,7 +52,7 @@ export const useAtelier = defineStore('atelier', {
           const auto = Math.max(...dims) < 1;
           const echelle = auto ? 1000 : 1;
           this.pieces.push({ id: suivant++, nom: f.name, fichier: markRaw(f), geometrie: markRaw(geometrie), dimsBase: dims,
-            echelle, dims: dims.map((v) => v * echelle), volume, quantite: 1, auto, angle: 0 });
+            echelle, dims: dims.map((v) => v * echelle), volume, quantite: 1, auto, angle: 0, bascule: 0 });
         } catch (e) {
           this.erreurs.push(e.message);
         }
@@ -69,6 +70,7 @@ export const useAtelier = defineStore('atelier', {
           const { geometrie, dims, volume } = lireOctets(await telechargerStlProjet(projet.id, x.n), nom);
           lues.push({ id: suivant++, nom, fichier: null, geometrie: markRaw(geometrie), dimsBase: dims, echelle: x.echelle,
             dims: dims.map((v) => v * x.echelle), volume, quantite: x.quantite, auto: false, angle: x.rotation_deg || 0,
+            bascule: x.bascule_deg || 0,
             projet: { id: projet.id, n: x.n, titre: projet.titre, auteur: projet.auteur } });
         }
       } catch (e) {
@@ -95,6 +97,15 @@ export const useAtelier = defineStore('atelier', {
       const a = Number(valeur);
       if (!p || !Number.isFinite(a)) return false;
       p.angle = ((Math.round(a) % 360) + 360) % 360;
+      return true;
+    },
+    // bascule autour de l'axe horizontal : elle choisit la face posée sur le plateau, donc elle change
+    // la hauteur imprimée et, avec elle, les supports. Appliquée au maillage à la découpe comme l'angle.
+    basculer(id, valeur) {
+      const p = this.pieces.find((x) => x.id === id);
+      const a = Number(valeur);
+      if (!p || !Number.isFinite(a)) return false;
+      p.bascule = ((Math.round(a) % 360) + 360) % 360;
       return true;
     },
     choisir(id) {

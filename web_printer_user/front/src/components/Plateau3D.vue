@@ -64,17 +64,26 @@ function construirePieces() {
   scene.remove(groupePieces);
   groupePieces = new THREE.Group();
   const index = new Map(props.pieces.map((p, i) => [p.id, { ...p, couleur: couleurPiece(i) }]));
-  const placer = (p, couleur, x, y, rot) => {
+  const placer = (p, couleur, x, y, rot, bascule = 0) => {
     const m = new THREE.Mesh(p.geometrie, materiau(couleur, etatDe(p.id)));
     m.scale.setScalar(p.echelle || 1);           // multiplicateur de taille (STL en mètres, en cm...)
-    m.position.set(x, y, 0);
+    // « ZYX » : la bascule autour de X s'applique d'abord, la rotation à plat ensuite — même ordre que
+    // le serveur au moment de la découpe (serveur/src/stl.js, tournerStl).
+    m.rotation.order = 'ZYX';
+    m.rotation.x = (bascule * Math.PI) / 180;
     m.rotation.z = (rot * Math.PI) / 180;
+    // basculée, la pièce passerait sous le plateau : on la repose dessus, comme le fera la découpe
+    m.position.set(x, y, 0);
+    if (bascule) {
+      m.updateMatrixWorld(true);
+      m.position.z = -new THREE.Box3().setFromObject(m).min.z;
+    }
     m.userData.id = p.id;
     groupePieces.add(m);
   };
   for (const pl of props.places) {
     const p = index.get(pl.id);
-    if (p) placer(p, p.couleur, pl.x, pl.y, pl.rot + (p.angle || 0));   // angle choisi + rotation du rangement
+    if (p) placer(p, p.couleur, pl.x, pl.y, pl.rot + (p.angle || 0), p.bascule || 0);   // + rotation du rangement
   }
   // pièces qui ne rentrent pas : posées à côté du plateau, en rouge
   let x = props.plateau[0] + 20;

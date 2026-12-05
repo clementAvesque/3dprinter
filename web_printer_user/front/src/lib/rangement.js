@@ -8,15 +8,24 @@ export const MARGE = 6;          // mm entre deux pièces et avec le bord
 // Même valeur que MARGE_PLATEAU_MM côté serveur (serveur/src/stl.js).
 export const MARGE_PLATEAU = 10;
 
-// Empreinte au sol d'une pièce tournée de `deg` autour de la verticale. Dès que l'angle n'est pas un
-// multiple de 90°, la boîte qui la contient grandit : une pièce de 20 × 10 tournée de 45° occupe 21,2 × 21,2.
-// La hauteur, elle, ne change jamais.
-export function empreinte([x, y, z], deg = 0) {
-  if (!deg) return [x, y, z];
-  const a = (deg * Math.PI) / 180;
-  const c = Math.abs(Math.cos(a));
-  const s = Math.abs(Math.sin(a));
-  return [x * c + y * s, x * s + y * c, z];
+// Place occupée par une pièce une fois orientée, dans l'ordre où le serveur l'oriente : bascule autour de
+// X d'abord (elle choisit la face posée, donc elle change la HAUTEUR), rotation à plat ensuite (elle ne
+// change que l'encombrement au sol). Une pièce de 20 × 10 tournée de 45° occupe 21,2 × 21,2.
+export function encombrement([x, y, z], angle = 0, bascule = 0) {
+  let [dx, dy, dz] = [x, y, z];
+  if (bascule) {
+    const b = (bascule * Math.PI) / 180;
+    const c = Math.abs(Math.cos(b));
+    const s = Math.abs(Math.sin(b));
+    [dy, dz] = [dy * c + dz * s, dy * s + dz * c];
+  }
+  if (angle) {
+    const a = (angle * Math.PI) / 180;
+    const c = Math.abs(Math.cos(a));
+    const s = Math.abs(Math.sin(a));
+    [dx, dy] = [dx * c + dy * s, dx * s + dy * c];
+  }
+  return [dx, dy, dz];
 }
 
 // une pièce tient-elle sur ce plateau, marges comprises (rotation de 90° autorisée) ?
@@ -38,7 +47,7 @@ export function ranger(pieces, plateau) {
   const [L, H] = plateau;
   const items = [];
   for (const p of pieces) {
-    const [l, h] = empreinte(p.dims, p.angle || 0);      // l'angle choisi par le client change l'encombrement
+    const [l, h] = encombrement(p.dims, p.angle || 0, p.bascule || 0);   // l'orientation change l'encombrement
     for (let n = 0; n < p.quantite; n++) items.push({ id: p.id, n, l, h });
   }
   // couchées : le plus long côté en largeur, puis les plus hautes d'abord

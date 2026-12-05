@@ -146,21 +146,37 @@ function echelonnerStl(buf, k) {
 // STL -> STL binaire tourné de `deg` degrés autour de l'axe vertical (Z), dans le sens trigonométrique.
 // C'est l'angle que le client choisit dans l'atelier : il change la face qui regarde l'avant, donc le
 // placement des supports et la couture, mais jamais la hauteur de la pièce.
-function tournerStl(buf, deg) {
+function tournerStl(buf, deg, bascule = 0) {
   const { n, sommet } = lire(buf);
   const a = (deg * Math.PI) / 180;
-  const cos = Math.cos(a);
-  const sin = Math.sin(a);
+  const cosA = Math.cos(a);
+  const sinA = Math.sin(a);
+  const b = (bascule * Math.PI) / 180;
+  const cosB = Math.cos(b);
+  const sinB = Math.sin(b);
+  // bascule autour de X d'abord, rotation à plat ensuite (même ordre que l'aperçu du site client)
+  const tourner = ([x, y, z]) => {
+    const y2 = y * cosB - z * sinB;
+    const z2 = y * sinB + z * cosB;
+    return [x * cosA - y2 * sinA, x * sinA + y2 * cosA, z2];
+  };
+  // basculée, la pièce passerait sous le plateau ou flotterait : on la repose dessus
+  let bas = 0;
+  if (bascule) {
+    bas = Infinity;
+    for (let i = 0; i < n; i++) for (let s = 0; s < 3; s++) bas = Math.min(bas, tourner(sommet(i, s))[2]);
+    if (!Number.isFinite(bas)) bas = 0;
+  }
   const sortie = Buffer.alloc(84 + n * 50);
-  sortie.write(`tourne de ${deg} deg`.slice(0, 80), 0, 'latin1');
+  sortie.write(`tourne ${deg} deg, bascule ${bascule} deg`.slice(0, 80), 0, 'latin1');
   sortie.writeUInt32LE(n, 80);
   for (let i = 0; i < n; i++) {
     const o = 84 + i * 50;                      // normale laissée à 0 : recalculée par le slicer
     for (let s = 0; s < 3; s++) {
-      const [x, y, z] = sommet(i, s);
-      sortie.writeFloatLE(x * cos - y * sin, o + 12 + s * 12);
-      sortie.writeFloatLE(x * sin + y * cos, o + 12 + s * 12 + 4);
-      sortie.writeFloatLE(z, o + 12 + s * 12 + 8);
+      const p = tourner(sommet(i, s));
+      sortie.writeFloatLE(p[0], o + 12 + s * 12);
+      sortie.writeFloatLE(p[1], o + 12 + s * 12 + 4);
+      sortie.writeFloatLE(p[2] - bas, o + 12 + s * 12 + 8);
     }
   }
   return sortie;

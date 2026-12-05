@@ -153,7 +153,7 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
         fichier_id: admin ? p.fichier_id : (p.fichier_client === d.client_id ? p.fichier_uuid : null),
         nom: p.nom_origine, quantite: p.quantite,
         dims_mm: [p.dim_x_mm, p.dim_y_mm, p.dim_z_mm].map((v) => v * p.echelle), echelle: p.echelle,
-        pos_mm: [p.pos_x_mm, p.pos_y_mm], rotation_deg: p.rotation_deg,
+        pos_mm: [p.pos_x_mm, p.pos_y_mm], rotation_deg: p.rotation_deg, bascule_deg: p.bascule_deg,
         poids_g: p.poids_g, fichier_disponible: !!p.chemin })),
     };
   }
@@ -359,7 +359,7 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
   const entier = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
   const reel = (v, min, max) => v === null || v === undefined || (typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max);
 
-  // nouveau devis en file pour la découpe. lignes : [fichier_id, quantite, pos_x, pos_y, rotation, echelle]
+  // nouveau devis en file. lignes : [fichier_id, quantite, pos_x, pos_y, rotation, echelle, bascule]
   function creerDevis(clientId, imp, remp, lignes, publicationId = null) {
     const now = Date.now();
     db.exec('BEGIN');
@@ -367,8 +367,8 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
       const { lastInsertRowid: id } = db.prepare(`INSERT INTO devis (client_id, imprimante_id, remplissage_pct, couches_surface,
         proprete_mm, statut, cree_le, publication_id) VALUES (?, ?, ?, ?, ?, 'attente', ?, ?)`)
         .run(clientId, imp.id, remp, PROFIL_FIXE.couches_surface, PROFIL_FIXE.proprete_mm, now, publicationId);
-      const ins = db.prepare(`INSERT INTO devis_pieces (devis_id, fichier_id, quantite, pos_x_mm, pos_y_mm, rotation_deg, echelle)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`);
+      const ins = db.prepare(`INSERT INTO devis_pieces (devis_id, fichier_id, quantite, pos_x_mm, pos_y_mm, rotation_deg,
+        echelle, bascule_deg) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
       for (const l of lignes) ins.run(id, ...l);
       // un fichier utilisé dans un devis est gardé au moins 30 jours après ce devis
       db.prepare(`UPDATE fichiers_stl SET expire_le = max(expire_le, ?) WHERE id IN (SELECT fichier_id FROM devis_pieces WHERE devis_id = ?)`)
@@ -401,7 +401,8 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
     const projets = new Map();          // publications dont viennent des pièces (ouvertes depuis la galerie)
     for (const p of pieces) {
       // pièce : un fichier du client (fichier_id) ou la pièce n d'un projet de la galerie (projet_id + piece)
-      const { fichier_id: fid, projet_id: projetId, piece: n, quantite, pos_mm: pos, rotation_deg: rot, echelle = 1, ...trop } = p || {};
+      const { fichier_id: fid, projet_id: projetId, piece: n, quantite, pos_mm: pos, rotation_deg: rot,
+        bascule_deg: bascule = 0, echelle = 1, ...trop } = p || {};
       let f = null;
       if (projetId !== undefined) {
         const r = fid === undefined ? pieceDuProjet(String(projetId), n) : null;
@@ -415,6 +416,9 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
         return res.status(400).json({ erreur: 'position_invalide' });
       }
       if (!reel(rot, -360, 360)) return res.status(400).json({ erreur: 'rotation_invalide' });
+      // bascule : la face posée sur le plateau. Change la hauteur de la pièce, donc elle est revérifiée
+      // contre le plateau plus bas, comme l'échelle.
+      if (!reel(bascule, -360, 360)) return res.status(400).json({ erreur: 'bascule_invalide' });
       // multiplicateur de taille (STL exporté en mètres par Blender : x1000, en cm : x10, en pouces : x25,4)
       if (typeof echelle !== 'number' || !Number.isFinite(echelle) || echelle < 0.001 || echelle > 1000) {
         return res.status(400).json({ erreur: 'echelle_invalide', detail: 'multiplicateur de 0,001 à 1000' });
@@ -426,7 +430,7 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
       if (Math.max(...dims) < 1) {
         return res.status(400).json({ erreur: 'piece_trop_petite', detail: `${f.nom_origine} fait moins d'1 mm : augmente le multiplicateur de taille` });
       }
-      lignes.push([f.id, quantite, pos?.[0] ?? null, pos?.[1] ?? null, rot ?? 0, echelle]);
+      lignes.push([f.id, quantite, pos?.[0] ?? null, pos?.[1] ?? null, rot ?? 0, echelle, bascule ?? 0]);
     }
     // devis avec des pièces d'un projet : relié au (premier) projet, ce qui empêche aussi de le republier comme le sien
     const [premier] = projets.values();
@@ -786,7 +790,7 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
       return res.status(429).json({ erreur: 'trop_de_devis', detail: `${DEVIS_EN_ATTENTE_MAX} devis en cours de découpe au plus : attends qu'ils soient prêts` });
     }
     const id = creerDevis(req.client.id, imp, source.remplissage_pct,
-      pieces.map((p) => [p.fichier_id, p.quantite, p.pos_x_mm, p.pos_y_mm, p.rotation_deg, p.echelle]), pu.id);
+      pieces.map((p) => [p.fichier_id, p.quantite, p.pos_x_mm, p.pos_y_mm, p.rotation_deg, p.echelle, p.bascule_deg]), pu.id);
     db.prepare('UPDATE publications SET choisie = choisie + 1 WHERE id = ?').run(pu.id);
     journal('client.galerie.choix', { req, cible: `${req.client.email} devis ${id}`, resultat: 'ok', detail: `projet ${pu.uuid}` });
     res.status(201).json(devisComplet(db.prepare('SELECT * FROM devis WHERE id = ?').get(id)));

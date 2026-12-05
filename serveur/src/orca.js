@@ -44,8 +44,8 @@ function creerDecoupeur({ config, db, calculerPrix, quandEchec }) {
         (SELECT sum(f.triangles * p.quantite) FROM devis_pieces p JOIN fichiers_stl f ON f.id = p.fichier_id WHERE p.devis_id = d.id) triangles
       FROM devis d WHERE d.statut = 'pret' AND d.decoupe_debut_le IS NOT NULL ORDER BY d.decoupe_le DESC LIMIT 20`),
     devant: db.prepare("SELECT id, statut, decoupe_debut_le FROM devis WHERE statut = 'decoupe' OR (statut = 'attente' AND id < ?)"),
-    pieces: db.prepare(`SELECT p.quantite, p.echelle, p.rotation_deg, f.chemin, f.nom_origine FROM devis_pieces p
-      JOIN fichiers_stl f ON f.id = p.fichier_id WHERE p.devis_id = ? ORDER BY p.id`),
+    pieces: db.prepare(`SELECT p.quantite, p.echelle, p.rotation_deg, p.bascule_deg, f.chemin, f.nom_origine
+      FROM devis_pieces p JOIN fichiers_stl f ON f.id = p.fichier_id WHERE p.devis_id = ? ORDER BY p.id`),
     imprimante: db.prepare('SELECT * FROM imprimantes WHERE id = ?'),
     pret: db.prepare(`UPDATE devis SET statut = 'pret', erreur = NULL, gcode_chemin = ?, poids_g = ?, duree_s = ?, nb_couches = ?,
       prix_matiere_cts = ?, livraison_cts = ?, decoupe_le = ? WHERE id = ?`),
@@ -110,7 +110,7 @@ function creerDecoupeur({ config, db, calculerPrix, quandEchec }) {
         if (p.echelle !== 1) stl = echelonnerStl(stl, p.echelle);
         // angle choisi dans l'atelier : applique au maillage, puisque l'auto-orientation d'Orca est coupée
         // (orca-noyau.js) et qu'il n'y a donc plus rien d'autre pour tourner la pièce.
-        if (p.rotation_deg) stl = tournerStl(stl, p.rotation_deg);
+        if (p.rotation_deg || p.bascule_deg) stl = tournerStl(stl, p.rotation_deg || 0, p.bascule_deg || 0);
         pieces.push({ nom: `piece-${i + 1}.stl`, stl, quantite: p.quantite });
       }
 

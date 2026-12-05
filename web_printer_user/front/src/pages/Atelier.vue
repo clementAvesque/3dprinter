@@ -12,6 +12,10 @@ import ModaleConnexion from '../components/ModaleConnexion.vue';
 import Galerie from '../components/Galerie.vue';
 import { useAtelier, ECHELLE_MIN, ECHELLE_MAX } from '../stores/atelier.js';
 import { couleurPiece } from '../lib/couleurs.js';
+import { encombrement } from '../lib/rangement.js';
+
+// taille de la pièce une fois orientée : c'est elle qui occupe le plateau, pas celle du fichier
+const pose = (p) => encombrement(p.dims, p.angle || 0, p.bascule || 0);
 import { useSession } from '../stores/session.js';
 import { api, envoyerStl } from '../api.js';
 
@@ -112,7 +116,8 @@ async function decouper() {
         return { ...(p.projet ? { projet_id: p.projet.id, piece: p.projet.n } : { fichier_id: ids.get(p.id) }),
           // rotation_deg = l'angle choisi par le client, appliqué au maillage à la découpe. La rotation du
           // rangement (pl.rot) ne part pas : Orca range lui-même le plateau.
-          quantite: p.quantite, echelle: p.echelle, rotation_deg: p.angle || 0, ...(pl ? { pos_mm: [pl.x, pl.y] } : {}) };
+          quantite: p.quantite, echelle: p.echelle, rotation_deg: p.angle || 0, bascule_deg: p.bascule || 0,
+          ...(pl ? { pos_mm: [pl.x, pl.y] } : {}) };
       }),
     });
     atelier.vider();
@@ -249,6 +254,24 @@ function apresConnexion() {
                 <b>{{ p.angle || 0 }}°</b>
               </div>
               <small class="discret">La pièce est tournée à plat : sa hauteur ne change pas, son encombrement au sol si.</small>
+
+              <span>Face posée sur le plateau</span>
+              <div class="choix-angle" role="group" aria-label="bascule de la pièce">
+                <button v-for="b in [0, 90, 180, 270]" :key="b" type="button" :class="{ actif: (p.bascule || 0) === b }"
+                        @click="atelier.basculer(p.id, b)">{{ b }}°</button>
+              </div>
+              <div class="angle-libre">
+                <button class="icone" type="button" title="basculer de 15° en arrière"
+                        aria-label="basculer de 15 degrés en arrière" @click="atelier.basculer(p.id, (p.bascule || 0) - 15)">⤹</button>
+                <input type="range" min="0" max="355" step="5" :value="p.bascule || 0" aria-label="bascule en degrés"
+                       @input="atelier.basculer(p.id, $event.target.value)">
+                <button class="icone" type="button" title="basculer de 15° en avant"
+                        aria-label="basculer de 15 degrés en avant" @click="atelier.basculer(p.id, (p.bascule || 0) + 15)">⤸</button>
+                <b>{{ p.bascule || 0 }}°</b>
+              </div>
+              <small class="discret">Elle choisit la face imprimée contre le plateau : c'est elle qui change la hauteur,
+                et donc les supports.<template v-if="p.bascule || p.angle"> Une fois orientée, la pièce occupe
+                {{ pose(p).map(mm).join(' × ') }} mm.</template></small>
             </div>
           </li>
         </ul>
