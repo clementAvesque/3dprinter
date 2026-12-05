@@ -502,6 +502,23 @@ test('adresses : ajout, liste, suppression', async () => {
   assert.equal((await alice.req('DELETE', `/adresses/${a.json.id}`)).statut, 200);
 });
 
+test('rotation du maillage : la piece tourne a plat, sa hauteur et son volume ne bougent pas', () => {
+  const { analyserStl, tournerStl } = require('../src/stl');
+  const barre = cube(20);
+  const droit = analyserStl(barre);
+  const arrondi = (d) => d.map((v) => Math.round(v * 100) / 100);
+
+  // 90 degres : X et Y echanges, Z inchange
+  assert.deepEqual(arrondi(analyserStl(tournerStl(barre, 90)).dims),
+    arrondi([droit.dims[1], droit.dims[0], droit.dims[2]]));
+  // 45 degres : l'encombrement au sol grandit (20 -> 28,28), la hauteur non
+  const biais = analyserStl(tournerStl(barre, 45));
+  assert.deepEqual(arrondi(biais.dims), [28.28, 28.28, 20]);
+  // la matiere ne change pas, donc le poids annonce au client non plus
+  assert.ok(Math.abs(biais.volume - droit.volume) < 1, `volume ${biais.volume} au lieu de ${droit.volume}`);
+  assert.equal(analyserStl(tournerStl(barre, 360)).triangles, droit.triangles);
+});
+
 // ------------------------------------------------------------------ admin : commandes et échéances
 
 const admin = new Client('/api/v1');

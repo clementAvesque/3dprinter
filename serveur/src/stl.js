@@ -143,6 +143,29 @@ function echelonnerStl(buf, k) {
   return sortie;
 }
 
+// STL -> STL binaire tourné de `deg` degrés autour de l'axe vertical (Z), dans le sens trigonométrique.
+// C'est l'angle que le client choisit dans l'atelier : il change la face qui regarde l'avant, donc le
+// placement des supports et la couture, mais jamais la hauteur de la pièce.
+function tournerStl(buf, deg) {
+  const { n, sommet } = lire(buf);
+  const a = (deg * Math.PI) / 180;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  const sortie = Buffer.alloc(84 + n * 50);
+  sortie.write(`tourne de ${deg} deg`.slice(0, 80), 0, 'latin1');
+  sortie.writeUInt32LE(n, 80);
+  for (let i = 0; i < n; i++) {
+    const o = 84 + i * 50;                      // normale laissée à 0 : recalculée par le slicer
+    for (let s = 0; s < 3; s++) {
+      const [x, y, z] = sommet(i, s);
+      sortie.writeFloatLE(x * cos - y * sin, o + 12 + s * 12);
+      sortie.writeFloatLE(x * sin + y * cos, o + 12 + s * 12 + 4);
+      sortie.writeFloatLE(z, o + 12 + s * 12 + 8);
+    }
+  }
+  return sortie;
+}
+
 // Marge gardée de chaque côté du plateau (x, y) : bordure (brim 8 mm), bordure des supports arbre et écart avec
 // le bord qu'Orca garde en rangeant. Sans elle, une pièce de 238 mm « tenait » sur 250 mm mais Orca la refusait
 // (« No object is fully inside the print volume »). Même valeur dans le site client (lib/rangement.js).
@@ -156,4 +179,4 @@ function tientSur(dims, imp) {
   return (x <= lx && y <= ly) || (y <= lx && x <= ly);
 }
 
-module.exports = { analyserStl, echelonnerStl, tientSur, lire, StlInvalide, MARGE_PLATEAU_MM };
+module.exports = { analyserStl, echelonnerStl, tournerStl, tientSur, lire, StlInvalide, MARGE_PLATEAU_MM };

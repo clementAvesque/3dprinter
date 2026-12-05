@@ -8,6 +8,17 @@ export const MARGE = 6;          // mm entre deux pièces et avec le bord
 // Même valeur que MARGE_PLATEAU_MM côté serveur (serveur/src/stl.js).
 export const MARGE_PLATEAU = 10;
 
+// Empreinte au sol d'une pièce tournée de `deg` autour de la verticale. Dès que l'angle n'est pas un
+// multiple de 90°, la boîte qui la contient grandit : une pièce de 20 × 10 tournée de 45° occupe 21,2 × 21,2.
+// La hauteur, elle, ne change jamais.
+export function empreinte([x, y, z], deg = 0) {
+  if (!deg) return [x, y, z];
+  const a = (deg * Math.PI) / 180;
+  const c = Math.abs(Math.cos(a));
+  const s = Math.abs(Math.sin(a));
+  return [x * c + y * s, x * s + y * c, z];
+}
+
 // une pièce tient-elle sur ce plateau, marges comprises (rotation de 90° autorisée) ?
 export function tient([x, y, z], [px, py, pz]) {
   const lx = px - 2 * MARGE_PLATEAU, ly = py - 2 * MARGE_PLATEAU;
@@ -27,7 +38,8 @@ export function ranger(pieces, plateau) {
   const [L, H] = plateau;
   const items = [];
   for (const p of pieces) {
-    for (let n = 0; n < p.quantite; n++) items.push({ id: p.id, n, l: p.dims[0], h: p.dims[1] });
+    const [l, h] = empreinte(p.dims, p.angle || 0);      // l'angle choisi par le client change l'encombrement
+    for (let n = 0; n < p.quantite; n++) items.push({ id: p.id, n, l, h });
   }
   // couchées : le plus long côté en largeur, puis les plus hautes d'abord
   for (const it of items) if (it.h > it.l && it.h <= L - 2 * MARGE) [it.l, it.h, it.rot] = [it.h, it.l, 90];

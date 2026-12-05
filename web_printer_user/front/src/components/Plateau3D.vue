@@ -74,7 +74,7 @@ function construirePieces() {
   };
   for (const pl of props.places) {
     const p = index.get(pl.id);
-    if (p) placer(p, p.couleur, pl.x, pl.y, pl.rot);
+    if (p) placer(p, p.couleur, pl.x, pl.y, pl.rot + (p.angle || 0));   // angle choisi + rotation du rangement
   }
   // pièces qui ne rentrent pas : posées à côté du plateau, en rouge
   let x = props.plateau[0] + 20;

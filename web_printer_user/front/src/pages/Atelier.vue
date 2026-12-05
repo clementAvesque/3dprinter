@@ -110,7 +110,9 @@ async function decouper() {
       pieces: pieces.map((p) => {
         const pl = premiere.get(p.id);
         return { ...(p.projet ? { projet_id: p.projet.id, piece: p.projet.n } : { fichier_id: ids.get(p.id) }),
-          quantite: p.quantite, echelle: p.echelle, ...(pl ? { pos_mm: [pl.x, pl.y], rotation_deg: pl.rot } : {}) };
+          // rotation_deg = l'angle choisi par le client, appliqué au maillage à la découpe. La rotation du
+          // rangement (pl.rot) ne part pas : Orca range lui-même le plateau.
+          quantite: p.quantite, echelle: p.echelle, rotation_deg: p.angle || 0, ...(pl ? { pos_mm: [pl.x, pl.y] } : {}) };
       }),
     });
     atelier.vider();
@@ -231,6 +233,22 @@ function apresConnexion() {
               <label class="libre">Autre ×
                 <input :value="p.echelle" inputmode="decimal" aria-label="multiplicateur libre" @change="regler(p.id, $event.target.value)">
               </label>
+
+              <span>Angle sur le plateau</span>
+              <div class="choix-angle" role="group" aria-label="angle de la pièce">
+                <button v-for="a in [0, 90, 180, 270]" :key="a" type="button" :class="{ actif: (p.angle || 0) === a }"
+                        @click="atelier.tourner(p.id, a)">{{ a }}°</button>
+              </div>
+              <div class="angle-libre">
+                <button class="icone" type="button" title="tourner de 15° vers la gauche"
+                        aria-label="tourner de 15 degrés vers la gauche" @click="atelier.tourner(p.id, (p.angle || 0) - 15)">↺</button>
+                <input type="range" min="0" max="355" step="5" :value="p.angle || 0" aria-label="angle en degrés"
+                       @input="atelier.tourner(p.id, $event.target.value)">
+                <button class="icone" type="button" title="tourner de 15° vers la droite"
+                        aria-label="tourner de 15 degrés vers la droite" @click="atelier.tourner(p.id, (p.angle || 0) + 15)">↻</button>
+                <b>{{ p.angle || 0 }}°</b>
+              </div>
+              <small class="discret">La pièce est tournée à plat : sa hauteur ne change pas, son encombrement au sol si.</small>
             </div>
           </li>
         </ul>
@@ -381,6 +399,12 @@ function apresConnexion() {
 .choix-echelle button { display: flex; flex-direction: column; align-items: center; padding: 6px 4px; font-size: 13px; border-radius: 8px; }
 .choix-echelle button small { color: var(--discret); font-size: 11px; }
 .choix-echelle button.actif { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--fond-carte)); }
+.choix-angle { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.choix-angle button { padding: 6px 4px; font-size: 13px; border-radius: 8px; }
+.choix-angle button.actif { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--fond-carte)); }
+.angle-libre { display: flex; align-items: center; gap: 6px; }
+.angle-libre input[type=range] { flex: 1; accent-color: var(--accent); }
+.angle-libre b { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
 .libre { display: flex; align-items: center; gap: 6px; color: var(--discret); }
 .libre input { width: 90px; padding: 6px 8px; }
 .quantite { display: flex; align-items: center; gap: 4px; }

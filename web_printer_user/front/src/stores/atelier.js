@@ -2,7 +2,7 @@ import { defineStore } from 'pinia';
 import { markRaw } from 'vue';
 import { api, telechargerStlProjet } from '../api.js';
 import { lireStl, lireOctets } from '../lib/stl.js';
-import { ranger, choisirImprimante, tient, echelleMax } from '../lib/rangement.js';
+import { ranger, choisirImprimante, tient, echelleMax, empreinte } from '../lib/rangement.js';
 
 let suivant = 1;
 
@@ -26,7 +26,7 @@ export const useAtelier = defineStore('atelier', {
       return choisirImprimante(s.imprimantes, s.pieces);
     },
     trop_grandes(s) {
-      return s.pieces.filter((p) => !s.imprimantes.some((i) => i.disponible && tient(p.dims, i.plateau_mm)));
+      return s.pieces.filter((p) => !s.imprimantes.some((i) => i.disponible && tient(empreinte(p.dims, p.angle), i.plateau_mm)));
     },
     trop_petites: (s) => s.pieces.filter((p) => Math.max(...p.dims) < 1),
     // plus grand multiplicateur de taille possible pour une pièce (meilleure imprimante disponible, marges comprises)
@@ -51,7 +51,7 @@ export const useAtelier = defineStore('atelier', {
           const auto = Math.max(...dims) < 1;
           const echelle = auto ? 1000 : 1;
           this.pieces.push({ id: suivant++, nom: f.name, fichier: markRaw(f), geometrie: markRaw(geometrie), dimsBase: dims,
-            echelle, dims: dims.map((v) => v * echelle), volume, quantite: 1, auto });
+            echelle, dims: dims.map((v) => v * echelle), volume, quantite: 1, auto, angle: 0 });
         } catch (e) {
           this.erreurs.push(e.message);
         }
@@ -68,7 +68,7 @@ export const useAtelier = defineStore('atelier', {
           const nom = `${x.nom}.stl`;
           const { geometrie, dims, volume } = lireOctets(await telechargerStlProjet(projet.id, x.n), nom);
           lues.push({ id: suivant++, nom, fichier: null, geometrie: markRaw(geometrie), dimsBase: dims, echelle: x.echelle,
-            dims: dims.map((v) => v * x.echelle), volume, quantite: x.quantite, auto: false,
+            dims: dims.map((v) => v * x.echelle), volume, quantite: x.quantite, auto: false, angle: x.rotation_deg || 0,
             projet: { id: projet.id, n: x.n, titre: projet.titre, auteur: projet.auteur } });
         }
       } catch (e) {
@@ -86,6 +86,15 @@ export const useAtelier = defineStore('atelier', {
       p.echelle = e;
       p.dims = p.dimsBase.map((v) => v * e);
       p.auto = false;
+      return true;
+    },
+    // angle de la pièce autour de la verticale, en degrés. Ramené dans 0-359 : le serveur l'applique au
+    // maillage avant la découpe (serveur/src/stl.js, tournerStl), il ne sert pas qu'à l'aperçu.
+    tourner(id, valeur) {
+      const p = this.pieces.find((x) => x.id === id);
+      const a = Number(valeur);
+      if (!p || !Number.isFinite(a)) return false;
+      p.angle = ((Math.round(a) % 360) + 360) % 360;
       return true;
     },
     choisir(id) {
