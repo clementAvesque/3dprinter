@@ -108,8 +108,11 @@ function creerDecoupeur({ config, db, calculerPrix, quandEchec }) {
         let stl = zlib.gunzipSync(fs.readFileSync(path.join(config.donnees, p.chemin)));
         // multiplicateur de taille choisi par le client : la pièce est mise à l'échelle avant Orca
         if (p.echelle !== 1) stl = echelonnerStl(stl, p.echelle);
-        // angle choisi dans l'atelier : applique au maillage, puisque l'auto-orientation d'Orca est coupée
-        // (orca-noyau.js) et qu'il n'y a donc plus rien d'autre pour tourner la pièce.
+        // orientation choisie dans l'atelier, appliquée au maillage puisque l'auto-orientation d'Orca est
+        // coupée (orca-noyau.js). La bascule est celle qui compte : elle choisit la face posée, donc la
+        // hauteur et les supports. La rotation à plat ne change pas la pièce imprimée (mêmes sections, donc
+        // mêmes couches) et le rangement d'Orca la retourne de toute façon pour remplir le plateau : mesuré
+        // le 06/12, bascule 90 et bascule 90 + rotation 90 rendent le même gcode (200 couches, 11,77 g).
         if (p.rotation_deg || p.bascule_deg) stl = tournerStl(stl, p.rotation_deg || 0, p.bascule_deg || 0);
         pieces.push({ nom: `piece-${i + 1}.stl`, stl, quantite: p.quantite });
       }

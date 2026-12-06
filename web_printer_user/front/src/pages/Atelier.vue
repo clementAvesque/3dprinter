@@ -239,24 +239,8 @@ function apresConnexion() {
                 <input :value="p.echelle" inputmode="decimal" aria-label="multiplicateur libre" @change="regler(p.id, $event.target.value)">
               </label>
 
-              <span>Angle sur le plateau</span>
-              <div class="choix-angle" role="group" aria-label="angle de la pièce">
-                <button v-for="a in [0, 90, 180, 270]" :key="a" type="button" :class="{ actif: (p.angle || 0) === a }"
-                        @click="atelier.tourner(p.id, a)">{{ a }}°</button>
-              </div>
-              <div class="angle-libre">
-                <button class="icone" type="button" title="tourner de 15° vers la gauche"
-                        aria-label="tourner de 15 degrés vers la gauche" @click="atelier.tourner(p.id, (p.angle || 0) - 15)">↺</button>
-                <input type="range" min="0" max="355" step="5" :value="p.angle || 0" aria-label="angle en degrés"
-                       @input="atelier.tourner(p.id, $event.target.value)">
-                <button class="icone" type="button" title="tourner de 15° vers la droite"
-                        aria-label="tourner de 15 degrés vers la droite" @click="atelier.tourner(p.id, (p.angle || 0) + 15)">↻</button>
-                <b>{{ p.angle || 0 }}°</b>
-              </div>
-              <small class="discret">La pièce est tournée à plat : sa hauteur ne change pas, son encombrement au sol si.</small>
-
               <span>Face posée sur le plateau</span>
-              <div class="choix-angle" role="group" aria-label="bascule de la pièce">
+              <div class="choix-angle" role="group" aria-label="face posée sur le plateau">
                 <button v-for="b in [0, 90, 180, 270]" :key="b" type="button" :class="{ actif: (p.bascule || 0) === b }"
                         @click="atelier.basculer(p.id, b)">{{ b }}°</button>
               </div>
@@ -269,9 +253,27 @@ function apresConnexion() {
                         aria-label="basculer de 15 degrés en avant" @click="atelier.basculer(p.id, (p.bascule || 0) + 15)">⤸</button>
                 <b>{{ p.bascule || 0 }}°</b>
               </div>
-              <small class="discret">Elle choisit la face imprimée contre le plateau : c'est elle qui change la hauteur,
-                et donc les supports.<template v-if="p.bascule || p.angle"> Une fois orientée, la pièce occupe
-                {{ pose(p).map(mm).join(' × ') }} mm.</template></small>
+              <small class="discret">Basculer la pièce change la face imprimée contre le plateau, et avec elle la
+                hauteur, les supports et la durée : c'est le réglage d'orientation qui compte.<template
+                v-if="p.bascule || p.angle"> Une fois orientée, elle occupe {{ pose(p).map(mm).join(' × ') }} mm.</template></small>
+
+              <span>Angle à plat <small class="discret">(placement seulement)</small></span>
+              <div class="choix-angle" role="group" aria-label="angle de la pièce à plat">
+                <button v-for="a in [0, 90, 180, 270]" :key="a" type="button" :class="{ actif: (p.angle || 0) === a }"
+                        @click="atelier.tourner(p.id, a)">{{ a }}°</button>
+              </div>
+              <div class="angle-libre">
+                <button class="icone" type="button" title="tourner de 15° vers la gauche"
+                        aria-label="tourner de 15 degrés vers la gauche" @click="atelier.tourner(p.id, (p.angle || 0) - 15)">↺</button>
+                <input type="range" min="0" max="355" step="5" :value="p.angle || 0" aria-label="angle en degrés"
+                       @input="atelier.tourner(p.id, $event.target.value)">
+                <button class="icone" type="button" title="tourner de 15° vers la droite"
+                        aria-label="tourner de 15 degrés vers la droite" @click="atelier.tourner(p.id, (p.angle || 0) + 15)">↻</button>
+                <b>{{ p.angle || 0 }}°</b>
+              </div>
+              <small class="discret">Tourner la pièce à plat ne change pas l'objet imprimé — mêmes couches, mêmes
+                supports, même durée. Ça ne joue que sur la place qu'elle prend sur le plateau, et nous pouvons la
+                déplacer pour en faire tenir davantage.</small>
             </div>
           </li>
         </ul>
