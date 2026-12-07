@@ -5,6 +5,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSession } from '../stores/session.js';
 import { api } from '../api.js';
+import { preparerPhoto, PhotoRefusee } from '../lib/photo.js';
 
 const session = useSession();
 const route = useRoute();
@@ -73,6 +74,36 @@ async function retirer(id) {
   if (!confirm('Retirer ce projet de la galerie ? Tu pourras le republier plus tard.')) return;
   if (await essayer(() => api('DELETE', `/publications/${id}`))) { signaler('Projet retiré de la galerie.'); await charger(); }
 }
+// Photo de la pièce imprimée : le modèle 3D montre la forme, la photo montre la vraie pièce. Elle est
+// réduite et réencodée ici avant l'envoi (lib/photo.js) : ni métadonnées ni coordonnées GPS ne partent de
+// l'appareil, et le serveur refait le nettoyage de son côté.
+const photoEnCours = ref(null);
+
+async function choisirPhoto(p, e) {
+  const fichier = e.target.files?.[0];
+  e.target.value = '';                                 // le même fichier doit pouvoir être rechoisi
+  if (!fichier) return;
+  photoEnCours.value = p.id;
+  try {
+    const { blob } = await preparerPhoto(fichier);
+    const corps = new FormData();
+    corps.append('photo', blob, 'photo.webp');
+    if (await essayer(() => api('POST', `/publications/${p.id}/photo`, corps))) {
+      signaler('Photo ajoutée à ton projet.');
+      await charger();
+    }
+  } catch (err) {
+    erreur.value = err instanceof PhotoRefusee ? err.message : 'Impossible de préparer cette photo.';
+  } finally {
+    photoEnCours.value = null;
+  }
+}
+
+async function retirerPhoto(p) {
+  if (!confirm('Retirer la photo de ce projet ? Les visiteurs ne verront plus que le modèle 3D.')) return;
+  if (await essayer(() => api('DELETE', `/publications/${p.id}/photo`))) { signaler('Photo retirée.'); await charger(); }
+}
+
 async function republier(p) {
   if (!confirm("Republier ce projet ? Les visiteurs pourront ouvrir ses fichiers STL dans leur atelier pour l'ajuster et le commander.")) return;
   if (await essayer(() => api('POST', `/devis/${p.devis_id}/publier`, { titre: p.titre }))) { signaler('Projet de nouveau visible.'); await charger(); }
@@ -222,13 +253,23 @@ async function deconnexion() {
           <p v-if="!publications.length" class="discret">Aucune publication pour l'instant.</p>
           <ul class="liste">
             <li v-for="p in publications" :key="p.id">
+              <img v-if="p.photo" :src="p.photo" :alt="`Photo de ${p.titre}`" class="vignette-photo" width="64" height="48">
               <span><b>{{ p.titre }}</b><br><small class="discret">devis {{ p.devis_ref }} · publié le {{ date(p.cree_le) }}<template v-if="p.choisie">
                 · choisi {{ p.choisie }} fois</template></small></span>
               <template v-if="p.retiree_le">
                 <small class="discret">retiré</small>
                 <button class="secondaire petit" type="button" @click="republier(p)">Republier</button>
               </template>
-              <button v-else class="secondaire petit" type="button" @click="retirer(p.id)">Retirer</button>
+              <template v-else>
+                <label class="secondaire petit fichier-photo">
+                  <template v-if="photoEnCours === p.id">envoi…</template>
+                  <template v-else>{{ p.photo ? 'Changer la photo' : 'Ajouter une photo' }}</template>
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+                         :disabled="photoEnCours === p.id" @change="choisirPhoto(p, $event)">
+                </label>
+                <button v-if="p.photo" class="secondaire petit" type="button" @click="retirerPhoto(p)">Retirer la photo</button>
+                <button class="secondaire petit" type="button" @click="retirer(p.id)">Retirer</button>
+              </template>
             </li>
           </ul>
         </section>
@@ -323,6 +364,10 @@ async function deconnexion() {
 </template>
 
 <style scoped>
+/* photo d'un projet : vignette dans la liste, et le champ de fichier déguisé en bouton */
+.vignette-photo { width: 64px; height: 48px; object-fit: cover; border-radius: 8px; border: 1px solid var(--bord); }
+.fichier-photo { cursor: pointer; display: inline-flex; align-items: center; }
+.fichier-photo input { position: absolute; width: 0; height: 0; opacity: 0; }
 .espace { width: 100%; max-width: 1100px; margin: 0 auto; padding: 28px 20px 40px; display: flex; flex-direction: column; gap: 20px; }
 .haut { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .haut h1 { margin: 0 0 4px; }

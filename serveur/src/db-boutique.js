@@ -297,6 +297,14 @@ function schemaBoutique(db) {
   // les STL du projet s'ouvrent dans l'atelier des visiteurs (pour les ajuster). Toutes les publications, y compris
   // celles d'avant cette colonne (décision de l'exploitant, auteurs prévenus par lui) ; 0 = aperçu seul.
   ajouterColonne('publications', 'partage_stl', 'INTEGER NOT NULL DEFAULT 1');
+  // photo de la piece imprimee, deposee par l'auteur : chemin sur le volume (photos/<uuid>.<ext>) et date
+  // du depot, qui sert aussi a renouveler le cache des navigateurs quand elle est remplacee.
+  ajouterColonne('publications', 'photo', 'TEXT');
+  ajouterColonne('publications', 'photo_le', 'INTEGER');
+  // dimensions de la photo : la page reserve la place avant qu'elle n'arrive (pas de saut de mise en
+  // page), et l'apercu partage sur les reseaux annonce les bonnes.
+  ajouterColonne('publications', 'photo_l', 'INTEGER');
+  ajouterColonne('publications', 'photo_h', 'INTEGER');
 
   // noms de STL envoyés avant le décodage UTF-8 de busboy : « cassÃ© » au lieu de « cassé ». Réparés au
   // démarrage ; un nom déjà correct ne bouge pas (relu en latin1, il ne forme pas de l'UTF-8 valide).

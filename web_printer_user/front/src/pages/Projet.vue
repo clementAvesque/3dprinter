@@ -46,16 +46,25 @@ watch(() => route.params.id, charger);
       </p>
     </section>
 
-    <section v-if="projet.ajustable" class="visuel-piece">
-      <VisuelProjet :projet="projet.id" :piece="montree" :nom="nomMontree" />
-      <div v-if="projet.pieces.length > 1" class="choix-piece" role="group" aria-label="pièce à regarder">
-        <button v-for="piece in projet.pieces" :key="piece.n" type="button"
-                :class="{ actif: montree === piece.n }" @click="montree = piece.n">{{ piece.nom }}</button>
-      </div>
-      <p class="discret">
-        Le modèle tel qu'il a été imprimé, à la taille choisie par son auteur. Aucune photo : les pièces
-        partent chez leurs clients.
-      </p>
+    <section v-if="projet.photo || projet.ajustable" class="visuel-piece">
+      <figure v-if="projet.photo" class="photo-piece">
+        <img :src="projet.photo" :alt="`${projet.titre}, pièce imprimée en 3D`"
+             :width="projet.photo_taille?.[0]" :height="projet.photo_taille?.[1]">
+        <figcaption class="discret">La pièce une fois imprimée, photographiée par {{ projet.auteur }}.</figcaption>
+      </figure>
+
+      <template v-if="projet.ajustable">
+        <VisuelProjet :projet="projet.id" :piece="montree" :nom="nomMontree" />
+        <div v-if="projet.pieces.length > 1" class="choix-piece" role="group" aria-label="pièce à regarder">
+          <button v-for="piece in projet.pieces" :key="piece.n" type="button"
+                  :class="{ actif: montree === piece.n }" @click="montree = piece.n">{{ piece.nom }}</button>
+        </div>
+        <p class="discret">
+          <template v-if="projet.photo">Et le modèle 3D, à faire tourner : c'est le fichier qui a servi à l'imprimer.</template>
+          <template v-else>Le modèle tel qu'il a été imprimé, à la taille choisie par son auteur. Aucune photo :
+            les pièces partent chez leurs clients.</template>
+        </p>
+      </template>
     </section>
 
     <section class="chiffres">
@@ -115,6 +124,11 @@ watch(() => route.params.id, charger);
 
 <style scoped>
 .visuel-piece { gap: 10px; }
+/* la photo garde ses proportions ; largeur et hauteur sont posées sur la balise pour que le navigateur
+   réserve la place avant de l'avoir chargée (sinon la page saute sous les yeux du visiteur) */
+.photo-piece { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.photo-piece img { width: 100%; height: auto; max-height: 70vh; object-fit: contain;
+  border-radius: 16px; border: 1px solid var(--bord); background: var(--fond-vue); }
 .choix-piece { display: flex; flex-wrap: wrap; gap: 8px; }
 .choix-piece button {
   border: 1px solid var(--bord); background: var(--fond-carte); color: var(--texte);

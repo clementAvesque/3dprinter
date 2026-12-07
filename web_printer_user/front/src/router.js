@@ -113,12 +113,16 @@ export function planDesPages() {
 // rendue — deux visiteurs servis en même temps ne doivent pas lire les projets l'un de l'autre.
 export function enTete(route, galerie = useGalerie()) {
   let { titre, description } = route.meta;
+  let image = null;                       // image de partage propre à la page, sinon celle du site
   // Page d'un projet : son titre et sa description sont ceux du projet, pas un libellé générique — deux
   // pages de galerie qui s'annoncent pareil se disputent la même recherche et n'en gagnent aucune.
   if (route.name === 'projet') {
     const p = galerie.parId[route.params.id];
     if (p) {
       titre = `${p.titre}, imprimé en 3D`;
+      // la photo de la pièce, quand son auteur en a déposé une : c'est elle qu'on montre en partage,
+      // pas l'image générique du site
+      if (p.photo) image = { adresse: SITE + p.photo, largeur: p.photo_taille?.[0], hauteur: p.photo_taille?.[1], texte: p.titre };
       description = `${p.titre} : ${nbPieces(p)} pièce${nbPieces(p) > 1 ? 's' : ''} en PLA, `
         + `${grammes(p.poids_g)} g, ${duree(p.duree_s)} d'impression, ${euros(p.prix_matiere_cts)} de matière. `
         + `Projet publié par ${p.auteur}.`;
@@ -130,6 +134,7 @@ export function enTete(route, galerie = useGalerie()) {
     // toujours le domaine sans www : les deux servent le même site, une seule adresse doit faire référence
     canonique: SITE + route.path,
     adresse: SITE + route.fullPath,
+    image,
   };
 }
 
@@ -169,6 +174,12 @@ export function creerRouteur({ navigateur = true } = {}) {
     poser('meta[property="og:title"]', 'content', t.titre);
     poser('meta[property="og:description"]', 'content', t.description);
     poser('meta[property="og:url"]', 'content', t.adresse);
+    if (t.image?.adresse && t.image.largeur) {
+      poser('meta[property="og:image"]', 'content', t.image.adresse);
+      poser('meta[property="og:image:width"]', 'content', String(t.image.largeur));
+      poser('meta[property="og:image:height"]', 'content', String(t.image.hauteur));
+      poser('meta[property="og:image:alt"]', 'content', `${t.image.texte}, pièce imprimée en 3D`);
+    }
     poser('link[rel="canonical"]', 'href', t.canonique);
     poserDonnees(donneesDePage(vers));
   };

@@ -63,6 +63,13 @@ export async function ecrirePage(gabarit, adresse, precharge = null) {
     ['<meta property="og:description" content="', r.description],
     ['<meta property="og:url" content="', r.adresse],
     ['<link rel="canonical" href="', r.canonique],
+    // image de partage : celle du projet quand il a une photo, sinon celle du gabarit (le site)
+    ...(r.image?.adresse && r.image.largeur ? [
+      ['<meta property="og:image" content="', r.image.adresse],
+      ['<meta property="og:image:width" content="', String(r.image.largeur)],
+      ['<meta property="og:image:height" content="', String(r.image.hauteur)],
+      ['<meta property="og:image:alt" content="', `${r.image.texte}, pièce imprimée en 3D`],
+    ] : []),
   ]) {
     const i = page.indexOf(repere);
     if (i === -1) throw new Error(`${adresse} : repère « ${repere} » absent du gabarit`);

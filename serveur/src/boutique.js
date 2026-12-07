@@ -17,6 +17,7 @@ const Busboy = require('busboy');
 const { asynchrone } = require('./auth');
 const S = require('./securite');
 const { analyserStl, tientSur, StlInvalide } = require('./stl');
+const { nettoyerPhoto, PhotoInvalide, MAX_OCTETS: PHOTO_MAX_OCTETS } = require('./photo');
 const { reduirePourApercu } = require('./apercu-maillage');
 const { ErreurPaiement } = require('./paiements');
 const { creerDecoupeur } = require('./orca');
@@ -695,6 +696,10 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
       reglages: { remplissage_pct: d.remplissage_pct },
       disponible: pieces.every((p) => p.chemin),
       ajustable: !!pu.partage_stl,          // peut s'ouvrir dans l'atelier (STL partagés)
+      // photo de la pièce imprimée, s'il y en a une. La date sert d'empreinte dans l'adresse : remplacer
+      // la photo change l'adresse, donc les navigateurs qui gardaient l'ancienne vont chercher la neuve.
+      photo: pu.photo ? `/api/client/galerie/${pu.uuid}/photo?v=${pu.photo_le}` : null,
+      photo_taille: pu.photo ? [pu.photo_l, pu.photo_h] : null,
       pieces: pieces.map((p, i) => ({ n: i + 1, nom: p.nom_origine.replace(/\.stl$/i, ''), quantite: p.quantite, echelle: p.echelle,
         dims_mm: [p.dim_x_mm, p.dim_y_mm, p.dim_z_mm].map((v) => Math.round(v * p.echelle * 10) / 10) })) };
   }
@@ -813,7 +818,8 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
   rc.get('/publications', connecte, (req, res) => {
     res.json(db.prepare(`SELECT pu.*, d.uuid devis_uuid FROM publications pu JOIN devis d ON d.id = pu.devis_id
       WHERE pu.client_id = ? ORDER BY pu.cree_le DESC`).all(req.client.id).map((pu) => ({ id: pu.uuid, titre: pu.titre,
-      devis_id: pu.devis_uuid, devis_ref: ref(pu.devis_uuid), cree_le: pu.cree_le, retiree_le: pu.retiree_le, choisie: pu.choisie })));
+      devis_id: pu.devis_uuid, devis_ref: ref(pu.devis_uuid), cree_le: pu.cree_le, retiree_le: pu.retiree_le,
+      choisie: pu.choisie, photo: pu.photo ? `/api/client/galerie/${pu.uuid}/photo?v=${pu.photo_le}` : null })));
   });
 
   // publier un projet dont la commande est validée (ou le republier après l'avoir retiré). Publier vaut accord
@@ -835,6 +841,108 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
       .run(req.client.id, d.id, titre.trim(), Date.now());
     journal('client.galerie.publier', { req, cible: `${req.client.email} devis ${d.id}`, resultat: 'ok' });
     res.status(201).json(projetPublic(db.prepare(`${PUBLICATION_VISIBLE} AND pu.devis_id = ?`).get(d.id)));
+  });
+
+  // ------------------------------------------------ photo de la pièce imprimée
+  // Le modèle 3D montre la forme ; la photo montre la pièce telle qu'elle sort de l'imprimante : couleur,
+  // état de surface, taille dans une main. C'est l'auteur qui la dépose, sur son projet à lui.
+  //
+  // Les métadonnées sont retirées à l'arrivée (src/photo.js) et c'est ce nettoyage qui fait foi : le site
+  // réencode déjà la photo dans un canevas avant de l'envoyer, mais une requête peut être fabriquée à la
+  // main. Rien de ce qui est écrit sur le volume ne contient donc de coordonnées GPS.
+  const dossierPhotos = path.join(config.donnees, 'photos');
+  const TYPES_PHOTO = { '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
+  const publicationDuClient = (uuid, clientId) => db.prepare(
+    'SELECT * FROM publications WHERE uuid = ? AND client_id = ? AND retiree_le IS NULL').get(String(uuid), clientId);
+
+  // l'ancienne photo part du disque dès qu'elle n'est plus référencée (format différent, ou retrait)
+  function effacerPhoto(relatif) {
+    if (!relatif) return Promise.resolve();
+    return fs.promises.rm(path.join(config.donnees, relatif), { force: true })
+      .catch((e) => console.warn(`[galerie] photo ${relatif} : ${e.message}`));
+  }
+
+  rc.post('/publications/:id/photo', connecte, limiteEnvoi, (req, res) => {
+    const pu = publicationDuClient(req.params.id, req.client.id);
+    if (!pu) return res.status(404).json({ erreur: 'publication_inconnue' });
+    let bb;
+    try {
+      bb = Busboy({ headers: req.headers, defParamCharset: 'utf8', limits: { files: 1, fields: 0, fileSize: PHOTO_MAX_OCTETS + 1 } });
+    } catch {
+      return res.status(400).json({ erreur: 'multipart_attendu' });
+    }
+    let fin = false;
+    const terminer = (statut, corps) => { if (!fin) { fin = true; res.status(statut).json(corps); } };
+    let travail = null;
+    bb.on('file', (champ, flux, info) => {
+      if (champ !== 'photo') { flux.resume(); return terminer(400, { erreur: 'photo_attendue' }); }
+      const morceaux = [];
+      let trop = false;
+      flux.on('data', (m) => morceaux.push(m));
+      flux.on('limit', () => { trop = true; flux.resume(); });
+      travail = new Promise((ok) => flux.on('end', ok)).then(async () => {
+        if (trop) return terminer(413, { erreur: 'photo_trop_grosse', detail: `${Math.round(PHOTO_MAX_OCTETS / 1048576)} Mo maximum` });
+        let propre;
+        try {
+          propre = nettoyerPhoto(Buffer.concat(morceaux));
+        } catch (e) {
+          if (e instanceof PhotoInvalide) return terminer(400, { erreur: 'photo_invalide', detail: e.message });
+          console.error(e);
+          return terminer(500, { erreur: 'erreur_interne' });
+        }
+        const relatif = `photos/${pu.uuid}.${propre.ext}`;
+        try {
+          await fs.promises.mkdir(dossierPhotos, { recursive: true });
+          // écriture puis renommage : un visiteur ne peut jamais tomber sur un fichier à moitié écrit
+          const tmp = path.join(config.donnees, `${relatif}.${process.pid}.tmp`);
+          await fs.promises.writeFile(tmp, propre.octets);
+          await fs.promises.rename(tmp, path.join(config.donnees, relatif));
+        } catch (e) {
+          console.error(e);
+          return terminer(500, { erreur: 'erreur_interne' });
+        }
+        if (pu.photo && pu.photo !== relatif) effacerPhoto(pu.photo);   // la photo précédente était d'un autre format
+        db.prepare('UPDATE publications SET photo = ?, photo_le = ?, photo_l = ?, photo_h = ? WHERE id = ?')
+          .run(relatif, Date.now(), propre.largeur, propre.hauteur, pu.id);
+        journal('client.galerie.photo', { req, cible: `${req.client.email} projet ${pu.uuid}`, resultat: 'ok',
+          detail: `${propre.largeur}x${propre.hauteur}, ${Math.round(propre.octets.length / 1024)} ko` });
+        terminer(201, projetPublic(db.prepare(`${PUBLICATION_VISIBLE} AND pu.id = ?`).get(pu.id)));
+      });
+    });
+    bb.on('close', async () => {
+      if (travail) await travail;
+      terminer(400, { erreur: 'photo_manquante' });
+    });
+    bb.on('error', () => terminer(400, { erreur: 'multipart_invalide' }));
+    req.pipe(bb);
+  });
+
+  rc.delete('/publications/:id/photo', connecte, asynchrone(async (req, res) => {
+    const pu = publicationDuClient(req.params.id, req.client.id);
+    if (!pu) return res.status(404).json({ erreur: 'publication_inconnue' });
+    if (pu.photo) {
+      db.prepare('UPDATE publications SET photo = NULL, photo_le = NULL, photo_l = NULL, photo_h = NULL WHERE id = ?').run(pu.id);
+      // attendu : la réponse ne part pas avant que la photo ait quitté le disque
+      await effacerPhoto(pu.photo);
+      journal('client.galerie.photo', { req, cible: `${req.client.email} projet ${pu.uuid}`, resultat: 'ok', detail: 'retirée' });
+    }
+    res.json({ ok: true });
+  }));
+
+  // publique : la photo d'un projet visible. Elle n'existe plus dès que le projet est retiré.
+  // Compteur à part, et large : la page de la galerie en charge une par projet affiché, alors qu'un STL
+  // est demandé pièce par pièce. Le navigateur les garde ensuite une journée (Cache-Control).
+  const limitePhotos = rateLimit({ windowMs: 3600e3, limit: 1000, standardHeaders: 'draft-7', legacyHeaders: false,
+    message: { erreur: 'trop_de_requetes' } });
+  rc.get('/galerie/:id/photo', limitePhotos, (req, res) => {
+    const pu = publicationVisible(String(req.params.id));
+    if (!pu?.photo) return res.status(404).json({ erreur: 'photo_absente' });
+    const chemin = path.join(config.donnees, pu.photo);
+    if (!fs.existsSync(chemin)) return res.status(404).json({ erreur: 'photo_absente' });
+    res.set({ 'Content-Type': TYPES_PHOTO[path.extname(pu.photo)] || 'application/octet-stream',
+      'Content-Disposition': 'inline', 'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'public, max-age=86400' });
+    fs.createReadStream(chemin).on('error', () => res.destroy()).pipe(res);
   });
 
   rc.delete('/publications/:id', connecte, (req, res) => {
@@ -859,6 +967,8 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
     if (enCours) return res.status(409).json({ erreur: 'commande_en_cours', detail: 'attends la livraison de ta commande' });
     const now = Date.now();
     const fichiers = db.prepare("SELECT * FROM fichiers_stl WHERE client_id = ? AND chemin != ''").all(c.id);
+    // les photos de ses projets sont des données personnelles comme les autres : elles partent du disque
+    const photos = db.prepare('SELECT photo FROM publications WHERE client_id = ? AND photo IS NOT NULL').all(c.id);
     let libres = [];
     db.exec('BEGIN');
     try {
@@ -901,6 +1011,8 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
     }
     for (const { id } of libres) decoupeur.effacer(id);
     for (const f of fichiers) effacerFichier(f);
+    db.prepare('UPDATE publications SET photo = NULL, photo_le = NULL, photo_l = NULL, photo_h = NULL WHERE client_id = ?').run(c.id);
+    await Promise.all(photos.map((p) => effacerPhoto(p.photo)));
     journal('client.suppression_compte', { req, cible: `client ${c.id}`, resultat: 'ok', detail: `${fichiers.length} fichier(s), ${libres.length} devis` });
     res.append('Set-Cookie', `${clients.NOM}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${config.api.cookieSecure ? '; Secure' : ''}`);
     res.json({ ok: true });

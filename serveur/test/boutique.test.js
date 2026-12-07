@@ -731,6 +731,45 @@ test('galerie : l\'auteur publie un projet validé sous un pseudo, un autre clie
   await srv.app.locals.boutique.tacheHoraire(Date.now() + 3 * 365 * JOUR);
   assert.ok(fs.existsSync(disque), 'fichier d\'un projet publié gardé');
 
+  // ---- photo de la pièce imprimée : déposée par l'auteur, servie à tous, SANS ses métadonnées
+  const exif = Buffer.from('Exif\0\0GPSLatitude 44.8378 GPSLongitude -0.5792', 'latin1');
+  const app1 = Buffer.concat([Buffer.from([0xff, 0xe1]), Buffer.alloc(2), exif]);
+  app1.writeUInt16BE(exif.length + 2, 2);
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), app1,
+    Buffer.from([0xff, 0xc0, 0, 11, 8, 0x01, 0xe0, 0x02, 0x80, 1, 1, 0x11, 0]),   // SOF0 : 640 x 480
+    Buffer.from([0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0]), Buffer.from([0x12, 0x34, 0xff, 0xd9])]);
+  const envoiPhoto = (octets, nom = 'photo.jpg') => {
+    const fd = new FormData();
+    fd.append('photo', new Blob([octets]), nom);
+    return fd;
+  };
+
+  assert.equal((await autre.req('POST', `/publications/${projet.id}/photo`, envoiPhoto(jpeg))).statut, 404,
+    'on ne photographie pas le projet d\'un autre');
+  const ajout = await auteur.req('POST', `/publications/${projet.id}/photo`, envoiPhoto(jpeg));
+  assert.equal(ajout.statut, 201, JSON.stringify(ajout.json));
+  assert.deepEqual(ajout.json.photo_taille, [640, 480], 'dimensions lues dans l\'image');
+  assert.match(ajout.json.photo, new RegExp(`^/api/client/galerie/${projet.id}/photo\\?v=\\d+$`));
+
+  const servie = await fetch(base + ajout.json.photo);
+  assert.equal(servie.status, 200);
+  assert.equal(servie.headers.get('content-type'), 'image/jpeg');
+  const recue = Buffer.from(await servie.arrayBuffer());
+  assert.ok(!recue.includes(Buffer.from('GPSLatitude')), 'les coordonnées GPS n\'arrivent jamais au visiteur');
+  assert.ok(recue.includes(Buffer.from([0x12, 0x34])), 'l\'image, elle, est bien là');
+  const surDisque = path.join(srv.config.donnees, srv.db.prepare('SELECT photo FROM publications WHERE uuid = ?').get(projet.id).photo);
+  assert.ok(!fs.readFileSync(surDisque).includes(Buffer.from('Exif')), 'ni sur le disque');
+  assert.equal((await visiteur.req('GET', '/galerie')).json.find((x) => x.id === projet.id).photo, ajout.json.photo,
+    'la liste de la galerie annonce la photo');
+  assert.equal((await auteur.req('POST', `/publications/${projet.id}/photo`,
+    envoiPhoto(Buffer.from('<svg onload=alert(1)></svg>'), 'piege.svg'))).json.erreur, 'photo_invalide');
+
+  // retirée par son auteur, puis remise
+  assert.equal((await auteur.req('DELETE', `/publications/${projet.id}/photo`)).statut, 200);
+  assert.ok(!fs.existsSync(surDisque), 'photo effacée du disque');
+  assert.equal((await visiteur.req('GET', `/galerie/${projet.id}/photo`)).statut, 404);
+  assert.equal((await auteur.req('POST', `/publications/${projet.id}/photo`, envoiPhoto(jpeg))).statut, 201);
+
   // retiré par son auteur : plus visible
   assert.equal((await auteur.req('GET', '/publications')).json[0].choisie, 2);
 
@@ -751,6 +790,7 @@ test('galerie : l\'auteur publie un projet validé sous un pseudo, un autre clie
   const relog = await new Client().req('POST', '/connexion', { email: 'auteur@test.local', motdepasse: 'un-mot-de-passe-solide' });
   assert.equal(relog.statut, 401);
   assert.ok(!fs.existsSync(disque), 'STL effacé du disque');
+  assert.ok(!fs.existsSync(surDisque), 'photo effacée elle aussi : c\'est une donnée personnelle');
   const c = srv.db.prepare('SELECT * FROM clients WHERE id = ?').get(auteurId);
   assert.equal(c.nom, 'Compte supprimé');
   assert.equal(c.actif, 0);
