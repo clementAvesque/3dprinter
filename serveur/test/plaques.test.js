@@ -284,22 +284,57 @@ test('réimpression choisie : les exemplaires cochés partent sur une nouvelle p
   await assert.rejects(plaques.refaire(p, ['inconnu']), (e) => e.code === 'objet_inconnu');
   await assert.rejects(plaques.refaire(p, 'piece-1.stl_id_0_copy_0'), (e) => e.code === 'objets_invalides');
 
-  // les 2 exemplaires cochés : nouvelle plaque, même pièce d'origine en 2 exemplaires
+  const pieceOrigine = db.prepare('SELECT id FROM devis_pieces WHERE devis_id = ?').get(devisId).id;
+
+  // TOUTE la plaque cochée : même contenu, donc on reprend le gcode déjà découpé (celui que le client peut
+  // télécharger) au lieu d'en refaire un. Prête tout de suite, aucun devis interne.
   const r = await plaques.refaire(p, ['piece-1.stl_id_0_copy_0', 'piece-1.stl_id_1_copy_0']);
   assert.equal(r.pieces, 2);
-  const nouvelle = db.prepare('SELECT * FROM lots WHERE reprise_de = ?').get(p);
-  assert.equal(r.reprise, `P${String(nouvelle.id).padStart(4, '0')}`);
-  assert.equal(nouvelle.statut, 'a_envoyer');
-  assert.equal(nouvelle.gcode_chemin, null, 'en attente de la découpe');
-  const interne = db.prepare('SELECT * FROM devis WHERE id = ?').get(nouvelle.devis_reprise_id);
+  assert.equal(r.decoupe, false, 'rien a decouper : le panneau ne doit pas annoncer une decoupe');
+  const entiere = db.prepare('SELECT * FROM lots WHERE reprise_de = ? ORDER BY id DESC').get(p);
+  assert.equal(r.reprise, `P${String(entiere.id).padStart(4, '0')}`);
+  assert.equal(entiere.gcode_chemin, gz, 'le gcode du client, pas un nouveau');
+  assert.equal(entiere.devis_reprise_id, null, 'aucun devis interne : rien à découper');
+  assert.equal(entiere.duree_s, 600, 'durée reprise du devis d\'origine');
+  assert.equal(plaques.contenu(entiere.id)[0].client_nom, 'Marilou Milhamont', 'fiche de tri de la nouvelle plaque');
+  await attendre(() => plaque(entiere.id).statut === 'a_faire');
+  assert.equal(plaque(entiere.id).statut, 'a_faire', 'envoyée sans attendre de découpe');
+
+  // une partie seulement : le plateau n'est plus le même, il faut bien redécouper
+  const r2 = await plaques.refaire(p, ['piece-1.stl_id_0_copy_0']);
+  assert.equal(r2.pieces, 1);
+  assert.equal(r2.decoupe, true, 'plateau different : decoupe annoncee');
+  const partielle = db.prepare('SELECT * FROM lots WHERE reprise_de = ? ORDER BY id DESC').get(p);
+  assert.equal(r2.reprise, `P${String(partielle.id).padStart(4, '0')}`);
+  assert.equal(partielle.statut, 'a_envoyer');
+  assert.equal(partielle.gcode_chemin, null, 'en attente de la découpe');
+  const interne = db.prepare('SELECT * FROM devis WHERE id = ?').get(partielle.devis_reprise_id);
   assert.equal(interne.reprise, 1);
-  const pieceOrigine = db.prepare('SELECT id FROM devis_pieces WHERE devis_id = ?').get(devisId).id;
   assert.deepEqual({ ...db.prepare('SELECT quantite, origine_id FROM devis_pieces WHERE devis_id = ?').get(interne.id) },
-    { quantite: 2, origine_id: pieceOrigine });
-  assert.equal(plaques.contenu(nouvelle.id)[0].client_nom, 'Marilou Milhamont', 'fiche de tri de la nouvelle plaque');
+    { quantite: 1, origine_id: pieceOrigine });
+
   // contrairement à la validation pièce par pièce, la plaque de départ n'est pas touchée
   assert.equal(db.prepare('SELECT ratees FROM lot_pieces WHERE lot_id = ?').get(p).ratees, 0, 'aucun exemplaire marqué raté');
   assert.equal(plaque(p).statut, 'a_faire');
+});
+
+test('réimpression : l\'orientation choisie par le client suit la pièce sur la plaque redécoupée', async () => {
+  const c = commandeValidee('Lou Bernard');
+  const devisId = db.prepare('SELECT devis_id FROM commandes WHERE id = ?').get(c).devis_id;
+  db.prepare('UPDATE devis_pieces SET rotation_deg = 45, bascule_deg = 90 WHERE devis_id = ?').run(devisId);
+  const gz = db.prepare('SELECT gcode_chemin FROM devis WHERE id = ?').get(devisId).gcode_chemin;
+  fs.writeFileSync(path.join(dossier, gz), zlib.gzipSync('; Orca\n'
+    + 'EXCLUDE_OBJECT_DEFINE NAME=piece-1.stl_id_0_copy_0 CENTER=100,120 POLYGON=[[90,110],[110,110],[110,130],[90,130]]\n'
+    + 'EXCLUDE_OBJECT_DEFINE NAME=piece-1.stl_id_1_copy_0 CENTER=140,120 POLYGON=[[130,110],[150,110],[150,130],[130,130]]\n'
+    + 'G90\n;LAYER_CHANGE\nG1 X10 Y10 E1\n'));
+  const [p] = plaques.creerPourCommande(c);
+  await attendre(() => plaque(p).statut === 'a_faire');
+
+  await plaques.refaire(p, ['piece-1.stl_id_0_copy_0']);
+  const reprise = db.prepare('SELECT * FROM lots WHERE reprise_de = ? ORDER BY id DESC').get(p);
+  const piece = db.prepare('SELECT * FROM devis_pieces WHERE devis_id = ?').get(reprise.devis_reprise_id);
+  assert.equal(piece.rotation_deg, 45, 'angle à plat conservé');
+  assert.equal(piece.bascule_deg, 90, 'face posée sur le plateau conservée : sinon la pièce repart à plat');
 });
 
 test('aperçu 3D : le STL rendu appartient bien à la plaque, les autres pièces sont refusées', async () => {

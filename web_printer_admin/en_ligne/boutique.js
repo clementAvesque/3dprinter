@@ -330,7 +330,8 @@ function listeAReimprimer(p, o) {
     bouton.disabled = true;
     const r = await api('POST', B(`/plaques/${p.id}/refaire`), { objets: [...coches] });
     if (!r.ok) { bouton.disabled = false; return toast(texteErreur(r.json), true); }
-    toast(`Nouvelle plaque ${r.json.reprise} : ${r.json.pieces} pièce${r.json.pieces > 1 ? 's' : ''}, découpe en cours.`);
+    const suite = r.json.decoupe === false ? 'gcode d\'origine repris, prête à imprimer' : 'découpe en cours';
+    toast(`Nouvelle plaque ${r.json.reprise} : ${r.json.pieces} pièce${r.json.pieces > 1 ? 's' : ''}, ${suite}.`);
     await chargerPlaques();
   };
 

@@ -421,12 +421,43 @@ function creerPlaques({ config, db, hub, journal, quandImprimee = async () => {}
   // choisies : Map(pièce d'origine -> nombre d'exemplaires à refaire)
   // marquerRatees : les exemplaires sont comptés comme ratés sur la plaque d'origine (validation pièce par
   //   pièce) ; false quand l'admin redemande des pièces à la main : la plaque d'origine ne bouge pas.
+  //
+  // Toute la plaque redemandée (07/12) : pas de découpe du tout, on reprend le gcode déjà fait — celui que
+  // le client peut télécharger. Le redécouper donnerait un plateau différent (rangement d'Orca, profil qui a
+  // pu changer entre-temps) pour exactement le même contenu, et ferait attendre l'admin pour rien.
   function creerReprise(l, choisies, { marquerRatees = true, motif = 'reprise' } = {}) {
     const source = db.prepare('SELECT * FROM devis WHERE id = ?').get(devisDecoupe(l));
     const lp = db.prepare('SELECT * FROM lot_pieces WHERE lot_id = ? LIMIT 1').get(l.id);
     const now = Date.now();
+    // même contenu que la plaque d'origine ? (toutes ses pièces, toutes leurs quantités). Les clés de
+    // « choisies » sont les pièces d'origine (objets() renvoie coalesce(origine_id, id)), donc on compare
+    // sur la même base, que la plaque d'origine soit celle du client ou déjà une reprise.
+    const parOrigine = new Map();
+    for (const p of db.prepare('SELECT coalesce(origine_id, id) origine, quantite FROM devis_pieces WHERE devis_id = ?').all(source.id)) {
+      parOrigine.set(p.origine, (parOrigine.get(p.origine) || 0) + p.quantite);
+    }
+    const memeContenu = parOrigine.size === choisies.size && [...parOrigine].every(([o, n]) => choisies.get(o) === n);
+    const gcodeIntact = !!source.gcode_chemin && fs.existsSync(path.join(config.donnees, source.gcode_chemin));
+
     db.exec('BEGIN');
     try {
+      // --- plaque entière : copie du gcode, prête tout de suite
+      if (memeContenu && gcodeIntact) {
+        const id = Number(db.prepare(`INSERT INTO lots (imprimante_id, proprete_mm, statut, gcode_chemin, duree_s, cree_le,
+          reprise_de, devis_reprise_id) VALUES (?, ?, 'a_envoyer', ?, ?, ?, ?, ?)`)
+          .run(l.imprimante_id, l.proprete_mm, source.gcode_chemin, source.duree_s, now, l.id, l.devis_reprise_id).lastInsertRowid);
+        for (const [pieceId, n] of choisies) {
+          db.prepare('INSERT INTO lot_pieces (lot_id, devis_piece_id, quantite, remplissage_pct, couches_surface) VALUES (?, ?, ?, ?, ?)')
+            .run(id, pieceId, n, lp?.remplissage_pct ?? source.remplissage_pct, lp?.couches_surface ?? source.couches_surface);
+          if (marquerRatees) db.prepare('UPDATE lot_pieces SET ratees = ? WHERE lot_id = ? AND devis_piece_id = ?').run(n, l.id, pieceId);
+        }
+        db.exec('COMMIT');
+        journal('boutique.plaque', { cible: numero(id), resultat: 'ok',
+          detail: `${motif} de ${numero(l.id)} : plaque entière, gcode d'origine repris sans redécoupe` });
+        return id;
+      }
+
+      // --- une partie seulement : nouveau plateau, donc nouvelle découpe
       const devisId = Number(db.prepare(`INSERT INTO devis (client_id, imprimante_id, remplissage_pct, couches_surface, proprete_mm,
         statut, cree_le, reprise) VALUES (?, ?, ?, ?, ?, 'attente', ?, 1)`)
         .run(source.client_id, source.imprimante_id, source.remplissage_pct, source.couches_surface, source.proprete_mm, now).lastInsertRowid);
@@ -434,8 +465,9 @@ function creerPlaques({ config, db, hub, journal, quandImprimee = async () => {}
         VALUES (?, ?, 'a_envoyer', ?, ?, ?)`).run(l.imprimante_id, l.proprete_mm, now, l.id, devisId).lastInsertRowid);
       for (const [pieceId, n] of choisies) {
         const p = db.prepare('SELECT * FROM devis_pieces WHERE id = ?').get(pieceId);
-        db.prepare('INSERT INTO devis_pieces (devis_id, fichier_id, quantite, echelle, origine_id) VALUES (?, ?, ?, ?, ?)')
-          .run(devisId, p.fichier_id, n, p.echelle, pieceId);
+        // l'orientation choisie par le client suit la pièce : sans elle, une pièce basculée repartirait à plat
+        db.prepare(`INSERT INTO devis_pieces (devis_id, fichier_id, quantite, echelle, rotation_deg, bascule_deg, origine_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?)`).run(devisId, p.fichier_id, n, p.echelle, p.rotation_deg ?? 0, p.bascule_deg ?? 0, pieceId);
         db.prepare('INSERT INTO lot_pieces (lot_id, devis_piece_id, quantite, remplissage_pct, couches_surface) VALUES (?, ?, ?, ?, ?)')
           .run(id, pieceId, n, lp?.remplissage_pct ?? source.remplissage_pct, lp?.couches_surface ?? source.couches_surface);
         if (marquerRatees) db.prepare('UPDATE lot_pieces SET ratees = ? WHERE lot_id = ? AND devis_piece_id = ?').run(n, l.id, pieceId);
@@ -522,7 +554,9 @@ function creerPlaques({ config, db, hub, journal, quandImprimee = async () => {}
     for (const o of tous) if (voulus.has(o.nom)) choisies.set(o.piece_id, (choisies.get(o.piece_id) || 0) + 1);
     const nouvelle = creerReprise(l, choisies, { marquerRatees: false, motif: 'pièces redemandées' });
     setImmediate(() => travail().catch(() => {}));
-    return { ...vue(q.plaque.get(l.id)), reprise: numero(nouvelle), pieces: voulus.size };
+    // decoupe : false quand la plaque entière a été redemandée et que son gcode a simplement été repris
+    return { ...vue(q.plaque.get(l.id)), reprise: numero(nouvelle), pieces: voulus.size,
+      decoupe: !q.plaque.get(nouvelle)?.gcode_chemin };
   }
 
   // impression ratée : retour dans « a_faire » ; la relance est possible si la machine est libre
