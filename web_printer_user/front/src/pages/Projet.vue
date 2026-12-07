@@ -5,10 +5,11 @@
 // poids, durée, prix de la matière. Rien de privé, aucun nom, aucun fichier. Un projet retiré par son
 // auteur cesse d'exister ici aussi : le serveur répond 404 (serveur/src/api.js) et l'adresse sort du plan
 // du site.
-import { computed, onMounted, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useGalerie } from '../stores/galerie.js';
 import { euros, grammes, duree, dimensions, enFrancais, nbPieces, plusGrande } from '../contenu/formats.js';
+import VisuelProjet from '../components/VisuelProjet.vue';
 
 const route = useRoute();
 const routeur = useRouter();
@@ -20,9 +21,15 @@ const absent = computed(() => galerie.absents.includes(route.params.id));
 // connus qu'une fois les données arrivées. Au premier affichage elles sont déjà là (le serveur les a
 // déposées dans la page) ; en navigation depuis une autre page du site, elles arrivent après.
 const charger = async () => {
+  montree.value = 1;
   await galerie.chargerProjet(route.params.id).catch(() => {});
   routeur.appliquerEnTete?.();
 };
+
+// pièce montrée en 3D (1 = la première). Le visuel n'existe que si l'auteur a partagé ses fichiers :
+// sans eux le serveur ne sert aucune pièce, il n'y a rien à dessiner.
+const montree = ref(1);
+const nomMontree = computed(() => projet.value?.pieces.find((p) => p.n === montree.value)?.nom || '');
 onMounted(charger);
 watch(() => route.params.id, charger);
 </script>
@@ -36,6 +43,18 @@ watch(() => route.params.id, charger);
         Publié par {{ projet.auteur }} le {{ enFrancais(projet.cree_le) }}, après impression.
         {{ nbPieces(projet) }} pièce{{ nbPieces(projet) > 1 ? 's' : '' }} en PLA,
         {{ dimensions(plusGrande(projet)) }} mm pour la plus grande.
+      </p>
+    </section>
+
+    <section v-if="projet.ajustable" class="visuel-piece">
+      <VisuelProjet :projet="projet.id" :piece="montree" :nom="nomMontree" />
+      <div v-if="projet.pieces.length > 1" class="choix-piece" role="group" aria-label="pièce à regarder">
+        <button v-for="piece in projet.pieces" :key="piece.n" type="button"
+                :class="{ actif: montree === piece.n }" @click="montree = piece.n">{{ piece.nom }}</button>
+      </div>
+      <p class="discret">
+        Le modèle tel qu'il a été imprimé, à la taille choisie par son auteur. Aucune photo : les pièces
+        partent chez leurs clients.
       </p>
     </section>
 
@@ -93,3 +112,13 @@ watch(() => route.params.id, charger);
     <p class="discret">Chargement…</p>
   </main>
 </template>
+
+<style scoped>
+.visuel-piece { gap: 10px; }
+.choix-piece { display: flex; flex-wrap: wrap; gap: 8px; }
+.choix-piece button {
+  border: 1px solid var(--bord); background: var(--fond-carte); color: var(--texte);
+  padding: 7px 12px; border-radius: 999px; font-size: 14px; cursor: pointer;
+}
+.choix-piece button.actif { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+</style>
