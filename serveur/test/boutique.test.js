@@ -102,10 +102,25 @@ before(async () => {
     // faux Orca : même interface que le vrai (test/faux-orca.js)
     orca: { commande: [process.execPath, path.join(__dirname, 'faux-orca.js')], intervalleMs: 100 },
   }));
-  // faux site client compilé (comme web_printer_user/front/dist)
+  // Faux site client compilé (comme web_printer_user/front/dist). Le plan des pages en fait partie :
+  // le serveur y lit les adresses du site, qu'il ne devine plus (voir src/api.js). Celui-ci est réduit
+  // aux adresses dont ce fichier a besoin ; le vrai est écrit au build depuis le routeur Vue.
   fs.mkdirSync(path.join(dir, 'site', 'assets'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'site', '.prefigure'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'site', 'index.html'), '<!doctype html><div id="app"></div>');
   fs.writeFileSync(path.join(dir, 'site', 'assets', 'index-abc.js'), 'console.log(1)');
+  fs.writeFileSync(path.join(dir, 'site', '.prefigure', 'pages.json'), JSON.stringify({
+    site: 'https://boutique.test',
+    pages: ['/', '/verifier', '/reinitialiser'],
+    sansIndex: [],
+    ecrites: [],
+    // « images » est relevé au build sur le HTML rendu (front/scripts/prefigurer.js) ; ici on le pose
+    // à la main, c'est le seul moyen d'éprouver l'extension image du plan du site sans tout compiler.
+    plan: [
+      { adresse: '/', maj: '2026-12-07', images: ['/photos/piece-1600.webp'] },
+      { adresse: '/verifier', maj: '2026-12-07' },
+    ],
+  }));
   srv = await demarrer(charger(fichierConfig));
   base = `http://127.0.0.1:${srv.serveurApi.address().port}`;
   boite = srv.app.locals.courriel.boite;
@@ -168,6 +183,17 @@ test('site client : pages de l\'appli -> index.html, fichiers en cache, API et f
 });
 
 // ------------------------------------------------------------------ comptes clients
+
+test('plan du site : les photos d\'une page sont annoncées avec elle', async () => {
+  // Google Images amène ses propres visiteurs, et il ne lit les photos du plan du site que si elles
+  // sont déclarées par l'extension image de sitemaps.org — espace de noms compris, sinon le document
+  // n'est pas valide et les balises sont ignorées en silence.
+  const x = await (await fetch(`${base}/sitemap.xml`)).text();
+  assert.match(x, /xmlns:image="http:\/\/www\.google\.com\/schemas\/sitemap-image\/1\.1"/);
+  assert.match(x, /<loc>https:\/\/boutique\.test\/<\/loc>\s*<lastmod>2026-12-07<\/lastmod>\s*<image:image><image:loc>https:\/\/boutique\.test\/photos\/piece-1600\.webp<\/image:loc><\/image:image>/);
+  // une page sans photo reste une entrée simple : pas de balise vide
+  assert.match(x, /<loc>https:\/\/boutique\.test\/verifier<\/loc>\s*<lastmod>2026-12-07<\/lastmod>\s*<\/url>/);
+});
 
 test('inscription : e-mail de vérification, pas de connexion avant, lien à usage unique', async () => {
   const c = new Client();

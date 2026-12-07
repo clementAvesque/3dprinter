@@ -23,7 +23,7 @@ async function envoyer() {
       <h1>Vérifie ta boîte mail</h1>
       <p>Nous avons envoyé un lien à <b>{{ email }}</b>. Ouvre-le pour activer ton compte (valable 48 h).</p>
       <p class="discret">Rien reçu ? Regarde dans les indésirables, ou réessaie depuis la page de connexion.</p>
-      <RouterLink to="/" class="lien">Retour à l'atelier</RouterLink>
+      <RouterLink to="/atelier" class="lien">Retour à l'atelier</RouterLink>
     </div>
     <form v-else class="carte formulaire" @submit.prevent="envoyer">
       <h1>Créer un compte</h1>

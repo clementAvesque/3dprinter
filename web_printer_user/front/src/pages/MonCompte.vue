@@ -174,7 +174,7 @@ async function deconnexion() {
         <!-- devis -->
         <section v-else-if="onglet === 'devis'" class="carte">
           <h2>Devis</h2>
-          <p v-if="!devis.length" class="discret">Aucun devis. <RouterLink to="/" class="lien">Dépose tes STL dans l'atelier</RouterLink> ou choisis un projet de la galerie.</p>
+          <p v-if="!devis.length" class="discret">Aucun devis. <RouterLink to="/atelier" class="lien">Dépose tes STL dans l'atelier</RouterLink> ou choisis un projet de la galerie.</p>
           <p v-else-if="nbCommandables > 1" class="discret">Un projet sur plusieurs devis ? Coche-les (5 au plus) pour les commander
             ensemble : un seul paiement et un seul colis.</p>
           <ul class="liste">

@@ -1,0 +1,163 @@
+<script setup>
+// « Le PLA résiste à quelle température » — la question qui décide si la pièce va tenir ou se déformer
+// dans un mois. L'accueil en dit deux phrases ; cette page donne les chiffres et les cas limites.
+//
+// Les valeurs machine viennent du profil réel (serveur/orca/kobra3/filament.json : PLA, densité 1,24,
+// buse 210 °C, plateau 60 °C, buse en laiton dans machine.json). Le refus du contact alimentaire et son
+// argumentaire sont ceux des CGV, article 8 — les deux textes doivent dire la même chose.
+//
+// L'emplacement de photo reste vide tant qu'il n'y a pas de photo (components/Photo.vue).
+import Photo from '../components/Photo.vue';
+</script>
+
+<template>
+  <main class="page-contenu">
+    <section>
+      <h1>Le PLA : températures, résistance et limites</h1>
+      <p class="intro">
+        Toutes les pièces sont imprimées en <strong>PLA</strong>, et une seule matière veut dire une
+        chose simple : il faut savoir ce qu'elle sait faire. Le PLA est rigide, précis, stable dans le
+        temps et d'origine végétale. Il convient à la très grande majorité des usages. Il a deux limites
+        nettes — la chaleur et les efforts répétés — et elles valent la peine d'être connues avant de
+        commander, pas après.
+      </p>
+    </section>
+
+    <section class="chiffres">
+      <div class="chiffre"><b>55–60 °C</b><span>début de ramollissement</span></div>
+      <div class="chiffre"><b>1,24</b><span>densité, en g/cm³</span></div>
+      <div class="chiffre"><b>210 °C</b><span>température de la buse</span></div>
+      <div class="chiffre"><b>60 °C</b><span>température du plateau</span></div>
+    </section>
+
+    <section>
+      <h2>À quelle température le PLA lâche</h2>
+      <p>
+        Vers <strong>55 à 60 °C</strong>, le PLA passe d'un état rigide à un état souple. Il ne fond pas —
+        il se met à fluer : la pièce garde sa forme tant que rien ne la contraint, et s'affaisse
+        lentement sous son propre poids ou sous une vis serrée. C'est irréversible.
+      </p>
+      <p>Donc, concrètement, le PLA n'est pas la matière pour :</p>
+      <ul>
+        <li><strong>un tableau de bord de voiture en plein soleil</strong> — l'habitacle dépasse
+          couramment 60 °C en été, et c'est le cas d'échec le plus fréquent ;</li>
+        <li><strong>le lave-vaisselle</strong>, dont les cycles montent à 60-70 °C ;</li>
+        <li><strong>l'eau bouillante, le four, la vapeur</strong> ;</li>
+        <li>le contact direct avec un radiateur, un bloc d'alimentation chaud, un moteur, une ampoule
+          halogène.</li>
+      </ul>
+      <p>
+        À l'inverse, le froid ne lui pose aucun problème : une pièce en PLA passe l'hiver dehors sans
+        broncher.
+      </p>
+    </section>
+
+    <section>
+      <h2>Rigide, mais cassant</h2>
+      <p>
+        Le PLA est plus rigide que la plupart des plastiques d'impression — c'est ce qui le rend précis.
+        La contrepartie est qu'il <strong>rompt net au lieu de plier</strong>. Une pièce qu'on force
+        casse d'un coup, sans prévenir, souvent entre deux couches.
+      </p>
+      <p>
+        Et surtout, il tient mal la <strong>fatigue</strong> : un élément qu'on plie et replie des
+        dizaines de fois par jour — une charnière vivante, un clip de fermeture, une languette de
+        batterie — finit par se rompre même sans effort important. Si ta pièce travaille en flexion tous
+        les jours, le PLA n'est pas le bon choix, et il vaut mieux me le dire avant.
+      </p>
+    </section>
+
+    <section>
+      <h2>Ce que le PLA fait très bien</h2>
+      <div class="blocs">
+        <article class="bloc">
+          <h3>Il ne se déforme pas en refroidissant</h3>
+          <p>Contrairement à d'autres plastiques, il ne tire pas sur les angles : les grandes pièces
+            plates restent plates, et les cotes sont tenables.</p>
+        </article>
+        <article class="bloc">
+          <h3>Il est stable dans le temps</h3>
+          <p>À l'abri du soleil et de la chaleur, une pièce en PLA ne bouge pas, ne jaunit pas et ne
+            devient pas friable au bout de quelques mois.</p>
+        </article>
+        <article class="bloc">
+          <h3>Il donne des surfaces nettes</h3>
+          <p>Les angles sont francs, les petits détails sortent. C'est la matière la plus fidèle au
+            fichier.</p>
+        </article>
+        <article class="bloc">
+          <h3>Il est d'origine végétale</h3>
+          <p>Issu d'amidon (maïs, canne à sucre) et non du pétrole, et sans odeur à l'impression.</p>
+        </article>
+      </div>
+    </section>
+
+    <Photo nom="pla" />
+
+    <section>
+      <h2>Pas de contact alimentaire, et ce n'est pas négociable</h2>
+      <p>
+        Les objets destinés à manger ou à boire sont refusés : couverts, vaisselle, pailles, moules,
+        bouchons de gourde, et tout ustensile de ce genre. Trois raisons, cumulatives :
+      </p>
+      <ul>
+        <li>une pièce imprimée par dépôt de filament est parcourue de <strong>sillons entre les
+          couches</strong>, qui retiennent les bactéries et résistent au lavage — et le lavage à l'eau
+          chaude déformerait de toute façon la pièce ;</li>
+        <li>le <strong>PLA employé n'est pas certifié</strong> pour le contact alimentaire ;</li>
+        <li>la buse est en <strong>laiton</strong> et peut laisser des traces de métal dans la matière.</li>
+      </ul>
+      <p>
+        C'est écrit à l'article 8 des <RouterLink to="/cgv">conditions générales de vente</RouterLink>,
+        et ça vaut quel que soit l'usage annoncé.
+      </p>
+    </section>
+
+    <section>
+      <h2>Soleil, eau, étanchéité</h2>
+      <p>
+        <strong>Dehors</strong>, une pièce en PLA tient quelques saisons, puis les ultraviolets la rendent
+        peu à peu cassante et en ternissent la couleur. Pour un usage extérieur permanent et exposé, il
+        faut s'attendre à la refaire.
+      </p>
+      <p>
+        <strong>L'eau</strong> ne l'attaque pas : une pièce mouillée, rincée, laissée sous la pluie ne
+        craint rien. En revanche elle n'est pas <strong>étanche</strong> : les couches successives
+        laissent des passages microscopiques, et un contenant imprimé suinte sous pression ou à la
+        longue. Un réservoir, un joint, une pièce qui doit retenir un liquide demandent un traitement que
+        je ne fais pas.
+      </p>
+    </section>
+
+    <section>
+      <h2>« Biodégradable », vraiment ?</h2>
+      <p>
+        Le PLA est biosourcé et <strong>compostable en installation industrielle</strong> : il y faut de
+        la chaleur et de l'humidité maîtrisées. Dans un composteur de jardin, dans la nature ou dans une
+        poubelle ordinaire, il se comporte comme un plastique classique et ne disparaît pas. C'est une
+        bonne matière du point de vue de la ressource, pas un objet qui s'efface tout seul.
+      </p>
+    </section>
+
+    <section class="bande">
+      <h2>Un doute sur ton usage ?</h2>
+      <p>
+        Si ta pièce doit chauffer, plier sans cesse ou contenir un liquide, écris-moi à
+        <strong>contact@printable-3d.fr</strong> avant de commander : il vaut mieux une réponse franche
+        qu'une pièce inutilisable.
+      </p>
+      <div class="appels">
+        <RouterLink to="/atelier" class="appel">Déposer mes fichiers</RouterLink>
+        <RouterLink to="/precision-impression-3d" class="appel discrete">Quelle précision attendre</RouterLink>
+      </div>
+    </section>
+  </main>
+</template>
+
+<style scoped>
+.page-contenu ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+/* Les liens de texte prennent la couleur d'accent, les appels à l'action non : un bouton plein est
+   déjà de cette couleur, et son libellé y disparaîtrait. :not() plutôt qu'une règle de rattrapage,
+   pour que le cas ne puisse pas revenir en ajoutant un bouton. */
+.page-contenu a:not(.appel) { color: var(--accent); }
+</style>

@@ -28,7 +28,7 @@ onMounted(async () => {
       <template v-else-if="etat === 'ok'">
         <p class="info">C'est bon, ton compte est actif et tu es connecté.</p>
         <p class="discret">Si tes pièces sont dans un autre onglet, retournes-y et clique à nouveau sur « Découper ».</p>
-        <RouterLink to="/" class="lien">Aller à l'atelier</RouterLink>
+        <RouterLink to="/atelier" class="lien">Aller à l'atelier</RouterLink>
       </template>
       <template v-else>
         <p class="erreur">{{ erreur }}</p>

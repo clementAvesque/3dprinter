@@ -709,9 +709,22 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
   }
 
   // ouverte à tous (même sans compte) : la vitrine du site
+  const projetsPublies = () => db.prepare(`${PUBLICATION_VISIBLE} ORDER BY pu.cree_le DESC LIMIT 120`)
+    .all().map(projetPublic);
+  const projetPublie = (uuid) => {
+    const pu = publicationVisible(String(uuid));
+    return pu ? projetPublic(pu) : null;
+  };
+
   rc.get('/galerie', (req, res) => {
     res.set('Cache-Control', 'no-cache');
-    res.json(db.prepare(`${PUBLICATION_VISIBLE} ORDER BY pu.cree_le DESC LIMIT 120`).all().map(projetPublic));
+    res.json(projetsPublies());
+  });
+  // un projet seul : sert la page /galerie/<id> quand on y arrive depuis une autre page du site
+  rc.get('/galerie/:id', (req, res) => {
+    const p = projetPublie(req.params.id);
+    if (!p) return res.status(404).json({ erreur: 'projet_inconnu' });
+    res.set('Cache-Control', 'no-cache').json(p);
   });
   rc.get('/galerie/:id/trajets', (req, res) => {
     const pu = publicationVisible(String(req.params.id));
@@ -1178,7 +1191,9 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
   }
 
   return { routesClient: rc, routesAdmin: ra, plaques, tacheHoraire, marquerPayee, planifierRappels, enregistrerStl, decoupeur, webhookStripe,
-    emettreFacture };
+    emettreFacture,
+    // lus par le serveur du site pour rendre /galerie et /galerie/<id>, et pour le plan du site
+    projetsPublies, projetPublie };
 }
 
 module.exports = { creerBoutique, prixLivraison, prixMatiere, datesRappels };

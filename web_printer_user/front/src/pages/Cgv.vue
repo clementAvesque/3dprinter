@@ -1,7 +1,9 @@
 <script setup>
 // Conditions générales de vente.
 //
-// AVANT LA MISE EN LIGNE : tous les passages marqués <mark class="a-completer"> doivent être remplis.
+// AVANT L'OUVERTURE DE LA BOUTIQUE : les passages marqués <mark class="a-completer"> doivent être remplis.
+// Ils sont masqués pour l'instant — l'interrupteur est dans contenu/a-completer.js, qui dit aussi à
+// partir de quand la loi les exige.
 // Ils sont volontairement visibles à l'écran : une page publiée avec des champs vides se voit tout de
 // suite, alors qu'une fausse mention (un SIRET inventé, par exemple) passerait inaperçue et constituerait
 // une pratique commerciale trompeuse (art. L121-2 du code de la consommation).
@@ -9,6 +11,8 @@
 // Le contenu décrit EXACTEMENT ce que fait le serveur (prix dans src/config.js, délais et remboursements
 // dans src/boutique.js, conservation des fichiers dans CONCEPTION.md § 6). Si l'un de ces réglages change,
 // cette page doit changer avec lui.
+import { A_COMPLETER } from '../contenu/a-completer.js';
+
 const MAJ = '2 décembre 2026';
 </script>
 
@@ -28,8 +32,10 @@ const MAJ = '2 décembre 2026';
     <p>
       Clément AVESQUE, entrepreneur individuel.
       Contact : contact@printable-3d.fr.
-      TVA non applicable, article 293 B du code général des impôts.<br>
-      <mark class="a-completer">À compléter avant l'ouverture de la boutique : numéro SIRET (immatriculation) et adresse de l'entreprise.</mark>
+      TVA non applicable, article 293 B du code général des impôts.
+      <template v-if="A_COMPLETER"><br>
+        <mark class="a-completer">À compléter avant l'ouverture de la boutique : numéro SIRET (immatriculation) et adresse de l'entreprise.</mark>
+      </template>
     </p>
     <p>
       Le site est hébergé par Fly.io, 2261 Market Street #4990, San Francisco, CA 94114, États-Unis.
@@ -175,7 +181,7 @@ const MAJ = '2 décembre 2026';
     <p>
       Toute réclamation peut être adressée à contact@printable-3d.fr. En cas de
       désaccord persistant, le client consommateur peut recourir gratuitement au médiateur de la
-      consommation : <mark class="a-completer">[nom, adresse et site du médiateur retenu]</mark>,
+      consommation<template v-if="A_COMPLETER"> : <mark class="a-completer">[nom, adresse et site du médiateur retenu]</mark></template>,
       conformément aux articles L612-1 et suivants du code de la consommation. Il peut également utiliser
       la plateforme européenne de règlement en ligne des litiges.
     </p>

@@ -1,12 +1,16 @@
 <script setup>
 // Mentions légales (art. 6-III de la LCEN).
 //
-// AVANT LA MISE EN LIGNE : remplir tous les passages marqués <mark class="a-completer">. Ils sont voulus
-// bien visibles à l'écran : une page publiée avec des trous se voit, une fausse mention non.
+// AVANT L'OUVERTURE DE LA BOUTIQUE : remplir les passages marqués <mark class="a-completer">. Ils sont
+// voulus bien visibles à l'écran : une page publiée avec des trous se voit, une fausse mention non.
+// Ils sont masqués pour l'instant — l'interrupteur est dans contenu/a-completer.js, qui dit aussi à
+// partir de quand la loi les exige.
 //
 // Deux rôles : identifier l'éditeur (c'est l'obligation), et encadrer les contenus que les clients
 // publient dans la galerie (régime de l'hébergeur, art. 6 de la LCEN : responsabilité seulement si le
 // contenu signalé n'est pas retiré promptement).
+import { A_COMPLETER } from '../contenu/a-completer.js';
+
 const MAJ = '2 décembre 2026';
 </script>
 
@@ -19,8 +23,10 @@ const MAJ = '2 décembre 2026';
     <p>
       Clément AVESQUE, entrepreneur individuel.<br>
       Courriel : contact@printable-3d.fr<br>
-      TVA non applicable, article 293 B du code général des impôts.<br>
-      <mark class="a-completer">À compléter avant l'ouverture de la boutique : numéro SIRET (immatriculation) et adresse de l'entreprise.</mark>
+      TVA non applicable, article 293 B du code général des impôts.
+      <template v-if="A_COMPLETER"><br>
+        <mark class="a-completer">À compléter avant l'ouverture de la boutique : numéro SIRET (immatriculation) et adresse de l'entreprise.</mark>
+      </template>
     </p>
 
     <h2>2. Directeur de la publication</h2>

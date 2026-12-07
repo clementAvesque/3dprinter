@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta name="description" content="Dépose tes fichiers STL, choisis la solidité et la finition, et reçois ta pièce imprimée en 3D.">
+  <meta name="description" content="Fais imprimer tes fichiers STL en PLA : prix au gramme, précision ISO 2768-m, expédition sous deux semaines. Devis immédiat en ligne.">
   <title>Impression 3D à la demande</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 
@@ -18,16 +18,27 @@
   <meta property="og:site_name" content="Printable 3D">
   <meta property="og:locale" content="fr_FR">
   <meta property="og:title" content="Impression 3D à la demande">
-  <meta property="og:description" content="Dépose tes fichiers STL, choisis la solidité et la finition, et reçois ta pièce imprimée en 3D.">
+  <meta property="og:description" content="Fais imprimer tes fichiers STL en PLA : prix au gramme, précision ISO 2768-m, expédition sous deux semaines. Devis immédiat en ligne.">
   <meta property="og:url" content="https://printable-3d.fr/">
-  <meta name="twitter:card" content="summary">
+  <!-- Image de l'aperçu (1200 x 630), générée par scripts/og-image.py : sans elle, un lien partagé
+       n'affiche qu'une vignette de texte. Adresse absolue obligatoire — les réseaux la chargent
+       depuis leurs propres serveurs, qui n'ont aucune page de référence pour résoudre un chemin. -->
+  <meta property="og:image" content="https://printable-3d.fr/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Impression 3D à la demande : 0,20 € le gramme de PLA, précision ISO 2768-m, plateau de 250 × 250 × 260 mm.">
+  <meta name="twitter:card" content="summary_large_image">
 
   <!-- Couleur de la barre du navigateur, accordée au thème du site (src/style.css) -->
   <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
 
-  <!-- Données structurées : qui édite le site, et ce qu'il propose. Volontairement sobre et vérifiable —
-       pas d'adresse postale (voir les mentions légales), pas de note ni d'avis inventés. -->
+  <!-- Données structurées communes à toutes les pages : qui édite le site, et ce qu'il propose.
+       Volontairement sobre et vérifiable — pas d'adresse postale (voir les mentions légales), pas de
+       note ni d'avis inventés. Le prix doit rester celui de serveur/src/config.js (prixGrammeCts) et
+       celui qu'affiche l'accueil : un balisage qui annonce autre chose que la page est une faute.
+       Ce qui ne vaut que pour une page (les questions fréquentes de l'accueil) est ajouté à la
+       préfiguration et à la navigation — voir src/donnees-structurees.js. -->
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -54,7 +65,19 @@
         "serviceType": "Impression 3D par dépôt de filament (FDM)",
         "description": "Impression de pièces en PLA à partir des fichiers STL fournis par le client, au profil de précision ISO 2768-m.",
         "areaServed": { "@type": "Country", "name": "France" },
-        "provider": { "@id": "https://printable-3d.fr/#editeur" }
+        "provider": { "@id": "https://printable-3d.fr/#editeur" },
+        "offers": {
+          "@type": "Offer",
+          "priceCurrency": "EUR",
+          "availability": "https://schema.org/InStock",
+          "description": "0,20 € par gramme de PLA, calculé sur le poids réel de la pièce une fois préparée. Livraison en sus, selon le poids du colis.",
+          "priceSpecification": {
+            "@type": "UnitPriceSpecification",
+            "priceCurrency": "EUR",
+            "price": "0.20",
+            "referenceQuantity": { "@type": "QuantitativeValue", "value": "1", "unitCode": "GRM", "unitText": "gramme" }
+          }
+        }
       }
     ]
   }

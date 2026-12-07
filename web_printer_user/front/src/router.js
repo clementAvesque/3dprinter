@@ -1,5 +1,7 @@
-import { createRouter, createWebHistory } from 'vue-router';
-import Atelier from './pages/Atelier.vue';
+import { createRouter, createWebHistory, createMemoryHistory } from 'vue-router';
+import { donneesDePage, enScript } from './donnees-structurees.js';
+import { useGalerie } from './stores/galerie.js';
+import { euros, grammes, duree, nbPieces } from './contenu/formats.js';
 
 // Titre et description propres à chaque page. Un site en une seule page sert le même index.html partout :
 // sans ça, toutes les pages partagent le titre de l'accueil, et les moteurs comme les aperçus de liens
@@ -8,16 +10,39 @@ import Atelier from './pages/Atelier.vue';
 const SITE = 'https://printable-3d.fr';
 const ACCUEIL = {
   titre: 'Impression 3D à la demande',
-  description: 'Dépose tes fichiers STL, choisis la solidité et la finition, et reçois ta pièce imprimée en 3D.',
+  description: 'Fais imprimer tes fichiers STL en PLA : prix au gramme, précision ISO 2768-m, expédition sous deux semaines. Devis immédiat en ligne.',
 };
 
-// les pages hors atelier sont chargées à la demande
-export const routeur = createRouter({
-  history: createWebHistory(),
-  routes: [
-    { path: '/', name: 'atelier', component: Atelier, meta: ACCUEIL },
-    { path: '/connexion', name: 'connexion', component: () => import('./pages/Connexion.vue'), meta: { titre: 'Se connecter' } },
-    { path: '/inscription', name: 'inscription', component: () => import('./pages/Inscription.vue'), meta: { titre: 'Créer un compte', description: 'Crée ton compte pour faire imprimer tes pièces en 3D : dépôt de fichiers STL, devis immédiat, suivi de commande.' } },
+// Toutes les pages sont chargées à la demande, l'atelier compris : importé statiquement, il entraînait
+// three.js (plus de 600 ko) dans le fichier d'entrée, donc téléchargé par /cgv ou /impression-3d avant
+// leur premier mot. Chargé à la demande, le moteur 3D ne part que sur la route qui s'en sert.
+export const routes = [
+    // L'accueil est la page qui se lit ; l'atelier, qui est une application, a son adresse à lui.
+    // C'était l'inverse : la page que tous les liens désignent n'avait pas une phrase à offrir, et son
+    // titre doublait celui de /impression-3d — deux pages pour une même recherche, aucune ne gagne.
+    { path: '/', name: 'accueil', component: () => import('./pages/Impression3d.vue'),
+      meta: { ...ACCUEIL, ecrite: true, plan: '2026-12-07' } },
+    // L'atelier n'est ni écrit au build ni annoncé dans le plan du site : c'est une application, son
+    // contenu est un plateau en 3D, et la page servie n'a donc rien à lire — elle porterait le titre et
+    // la description de l'accueil, soit deux adresses qui s'annoncent pareil, l'erreur que /impression-3d
+    // faisait déjà. Elle reste atteignable depuis l'en-tête et le pied de chaque page : les moteurs la
+    // trouveront s'ils la veulent, le plan du site n'a pas à la réclamer.
+    { path: '/atelier', name: 'atelier', component: () => import('./pages/Atelier.vue'),
+      meta: { titre: 'Atelier : dépose tes fichiers STL',
+        description: 'Dépose tes STL, vois-les se ranger sur le plateau, ajuste taille et quantités, et obtiens le prix immédiatement.' } },
+    // Galerie : son contenu vient de la base, donc ces deux pages ne peuvent pas être écrites au build
+    // comme les autres. Le serveur les rend à la demande (serveur/src/api.js) et dépose les projets dans
+    // la page ; ici, Vue retrouve exactement le même HTML.
+    { path: '/galerie', name: 'galerie', component: () => import('./pages/Galerie.vue'),
+      meta: { titre: "Projets imprimés pour d'autres clients",
+        description: 'Des pièces réellement imprimées ici, publiées par les clients qui les ont commandées : poids, durée et prix réels.' } },
+    { path: '/galerie/:id', name: 'projet', component: () => import('./pages/Projet.vue'),
+      meta: { titre: 'Projet de la galerie' } },
+    // Formulaires de compte : explorables (le site y mène) mais sans intérêt dans un index — personne
+    // ne cherche un champ de mot de passe. Le serveur leur pose un en-tête « noindex ».
+    { path: '/connexion', name: 'connexion', component: () => import('./pages/Connexion.vue'),
+      meta: { titre: 'Se connecter', sansIndex: true } },
+    { path: '/inscription', name: 'inscription', component: () => import('./pages/Inscription.vue'), meta: { titre: 'Créer un compte', sansIndex: true, description: 'Crée ton compte pour faire imprimer tes pièces en 3D : dépôt de fichiers STL, devis immédiat, suivi de commande.' } },
     { path: '/verifier', name: 'verifier', component: () => import('./pages/Verifier.vue') },
     { path: '/mot-de-passe-oublie', name: 'oubli', component: () => import('./pages/MotDePasseOublie.vue') },
     { path: '/reinitialiser', name: 'reinitialiser', component: () => import('./pages/Reinitialiser.vue') },
@@ -25,29 +50,129 @@ export const routeur = createRouter({
     { path: '/devis/:id', name: 'devis', component: () => import('./pages/Devis.vue'), meta: { connecte: true } },
     { path: '/commande/:id', name: 'achat', component: () => import('./pages/Achat.vue'), meta: { connecte: true } },
     { path: '/merci', name: 'merci', component: () => import('./pages/Merci.vue'), meta: { connecte: true } },
-    { path: '/impression-3d', name: 'impression3d', component: () => import('./pages/Impression3d.vue'), meta: { titre: 'Impression 3D à la demande', description: 'Fais imprimer tes fichiers STL en PLA : prix au gramme, précision ISO 2768-m, expédition sous deux semaines. Devis immédiat en ligne.' } },
-    { path: '/projets-iot', name: 'projetsIot', component: () => import('./pages/ProjetsIot.vue'), meta: { titre: 'Création de projets IoT', description: 'Conception et réalisation d\'objets connectés : boîtier imprimé en 3D, logiciel embarqué, liaison sécurisée et interface de pilotage.' } },
-    { path: '/cgv', name: 'cgv', component: () => import('./pages/Cgv.vue'), meta: { titre: 'Conditions générales de vente', description: 'Prix, délais, garanties et droit de rétractation applicables aux commandes d\'impression 3D.' } },
-    { path: '/mentions-legales', name: 'mentions', component: () => import('./pages/MentionsLegales.vue'), meta: { titre: 'Mentions légales', description: 'Éditeur du site, hébergeur, propriété intellectuelle et signalement de contenu.' } },
-    { path: '/confidentialite', name: 'confidentialite', component: () => import('./pages/Confidentialite.vue'), meta: { titre: 'Confidentialité', description: 'Données recueillies, durées de conservation, destinataires et droits sur tes données.' } },
-    { path: '/:pathMatch(.*)*', redirect: '/' },
-  ],
-  scrollBehavior: () => ({ top: 0 }),
-});
+    // ancienne adresse de la page de contenu, devenue l'accueil : le serveur la redirige en 301
+    // (serveur/src/api.js) ; cette route ne sert qu'aux liens ouverts sans passer par lui
+    { path: '/impression-3d', redirect: '/' },
+    // Pages de longue traîne : chaque sujet que l'accueil résume a ici sa page, qui le traite en
+    // entier. L'accueil reste le point d'entrée et renvoie vers elles ; elles ne reprennent pas son
+    // texte, elles vont plus loin — deux pages qui disent la même chose se disputent la même recherche
+    // et n'en gagnent aucune (c'est l'erreur que /impression-3d faisait contre l'accueil).
+    { path: '/prix-impression-3d', name: 'prix', component: () => import('./pages/PrixImpression3d.vue'),
+      meta: { titre: "Prix d'une impression 3D", ecrite: true, plan: '2026-12-07',
+        description: "0,20 € le gramme de PLA, livraison au poids du colis, exemples chiffrés : ce que coûte vraiment une pièce imprimée en 3D, sans devis à attendre." } },
+    { path: '/precision-impression-3d', name: 'precision', component: () => import('./pages/PrecisionImpression3d.vue'),
+      meta: { titre: "Précision d'une impression 3D", ecrite: true, plan: '2026-12-07',
+        description: "Tolérances ISO 2768-m, buse de 0,4 mm, couches de 0,20 mm : la précision réelle d'une impression FDM, et comment dessiner pour l'obtenir." } },
+    { path: '/pla-impression-3d', name: 'pla', component: () => import('./pages/PlaImpression3d.vue'),
+      meta: { titre: 'Le PLA : températures, résistance et limites', ecrite: true, plan: '2026-12-07',
+        description: "À quelle température le PLA se ramollit, ce qu'il supporte, ce qu'il ne supporte pas, et quand ce n'est pas la bonne matière." } },
+    { path: '/pieces-de-rechange-3d', name: 'rechange', component: () => import('./pages/PiecesDeRechange.vue'),
+      meta: { titre: 'Pièce de rechange imprimée en 3D', ecrite: true, plan: '2026-12-07',
+        description: "Faire réimprimer une pièce que le fabricant ne vend plus : ce qui marche, où trouver le fichier, comment mesurer, ce que ça coûte." } },
+    { path: '/boitier-sur-mesure-3d', name: 'boitier', component: () => import('./pages/BoitierSurMesure.vue'),
+      meta: { titre: 'Boîtier sur mesure imprimé en 3D', ecrite: true, plan: '2026-12-07',
+        description: "Un boîtier dessiné autour de ta carte électronique : épaisseurs, jeux, vis, ouïes de ventilation et volume maximal." } },
+    { path: '/projets-iot', name: 'projetsIot', component: () => import('./pages/ProjetsIot.vue'), meta: { titre: 'Création de projets IoT', ecrite: true, plan: '2026-12-04', description: 'Conception et réalisation d\'objets connectés : boîtier imprimé en 3D, logiciel embarqué, liaison sécurisée et interface de pilotage.' } },
+    { path: '/cgv', name: 'cgv', component: () => import('./pages/Cgv.vue'), meta: { titre: 'Conditions générales de vente', ecrite: true, plan: '2026-12-02', description: 'Prix, délais, garanties et droit de rétractation applicables aux commandes d\'impression 3D.' } },
+    { path: '/mentions-legales', name: 'mentions', component: () => import('./pages/MentionsLegales.vue'), meta: { titre: 'Mentions légales', ecrite: true, plan: '2026-12-02', description: 'Éditeur du site, hébergeur, propriété intellectuelle et signalement de contenu.' } },
+    { path: '/confidentialite', name: 'confidentialite', component: () => import('./pages/Confidentialite.vue'), meta: { titre: 'Confidentialité', ecrite: true, plan: '2026-12-02', description: 'Données recueillies, durées de conservation, destinataires et droits sur tes données.' } },
+    // Adresse qui ne correspond à rien : une vraie page « introuvable ». Renvoyer vers l'accueil, comme
+    // avant, faisait répondre 200 avec le contenu de l'accueil à un nombre illimité d'adresses — des
+    // doublons que la Search Console signale en « soft 404 ». Le serveur répond 404 sur ces adresses
+    // (serveur/src/api.js) et cette page est ce que le visiteur voit.
+    { path: '/:pathMatch(.*)*', name: 'introuvable', component: () => import('./pages/Introuvable.vue'),
+      meta: { titre: 'Page introuvable' } },
+];
 
-// applique titre, description et adresse de référence après chaque changement de page
-const poser = (selecteur, attribut, valeur) => {
-  const el = document.head.querySelector(selecteur);
-  if (el) el.setAttribute(attribut, valeur);
-};
-routeur.afterEach((vers) => {
-  const titre = vers.meta.titre ? `${vers.meta.titre} · Printable 3D` : ACCUEIL.titre;
-  const description = vers.meta.description || ACCUEIL.description;
-  document.title = titre;
-  poser('meta[name="description"]', 'content', description);
-  poser('meta[property="og:title"]', 'content', titre);
-  poser('meta[property="og:description"]', 'content', description);
-  // toujours le domaine sans www : les deux servent le même site, une seule adresse doit faire référence
-  poser('meta[property="og:url"]', 'content', SITE + vers.fullPath);
-  poser('link[rel="canonical"]', 'href', SITE + vers.path);
-});
+// Ce que le serveur doit savoir des adresses du site, déduit des routes ci-dessus et de rien d'autre.
+// Écrit dans dist/.prefigure/pages.json au build (scripts/prefigurer.js), lu au démarrage par le
+// serveur (serveur/src/api.js), qui s'en sert pour répondre 200 ou 404, poser « noindex » et produire
+// le plan du site. Avant, trois listes écrites à la main disaient la même chose à trois endroits —
+// routeur, serveur, sitemap.xml — et une page ajoutée à l'une manquait aux autres, en silence : elle
+// répondait 404, ou arrivait vide, ou n'était annoncée nulle part.
+//
+//   pages     : tout ce qui doit répondre 200 (les adresses à paramètre sont traitées à part)
+//   sansIndex : explorable, mais rien à mettre dans un index (formulaires de compte)
+//   ecrites   : pages de contenu, rendues une fois pour toutes au build
+//   plan      : pages annoncées dans le plan du site, avec la date de leur dernière mise à jour
+export function planDesPages() {
+  const fixes = routes.filter((r) => r.component && !r.path.includes(':'));
+  return {
+    site: SITE,
+    pages: fixes.map((r) => r.path),
+    sansIndex: fixes.filter((r) => r.meta?.sansIndex).map((r) => r.path),
+    ecrites: fixes.filter((r) => r.meta?.ecrite).map((r) => r.path),
+    plan: fixes.filter((r) => r.meta?.plan).map((r) => ({ adresse: r.path, maj: r.meta.plan })),
+  };
+}
+
+// Ce que la page doit annoncer d'elle-même : titre, description, adresse de référence. Une seule
+// définition, utilisée aux deux moments où ça compte — pendant la visite (ci-dessous) et à la
+// préfiguration au build (scripts/prefigurer.js), qui écrit ces valeurs dans le fichier servi.
+// galerie : le magasin à interroger. Passé explicitement au rendu côté serveur, qui en a un par page
+// rendue — deux visiteurs servis en même temps ne doivent pas lire les projets l'un de l'autre.
+export function enTete(route, galerie = useGalerie()) {
+  let { titre, description } = route.meta;
+  // Page d'un projet : son titre et sa description sont ceux du projet, pas un libellé générique — deux
+  // pages de galerie qui s'annoncent pareil se disputent la même recherche et n'en gagnent aucune.
+  if (route.name === 'projet') {
+    const p = galerie.parId[route.params.id];
+    if (p) {
+      titre = `${p.titre}, imprimé en 3D`;
+      description = `${p.titre} : ${nbPieces(p)} pièce${nbPieces(p) > 1 ? 's' : ''} en PLA, `
+        + `${grammes(p.poids_g)} g, ${duree(p.duree_s)} d'impression, ${euros(p.prix_matiere_cts)} de matière. `
+        + `Projet publié par ${p.auteur}.`;
+    }
+  }
+  return {
+    titre: titre ? `${titre} · Printable 3D` : ACCUEIL.titre,
+    description: description || ACCUEIL.description,
+    // toujours le domaine sans www : les deux servent le même site, une seule adresse doit faire référence
+    canonique: SITE + route.path,
+    adresse: SITE + route.fullPath,
+  };
+}
+
+// Un routeur par rendu. En mémoire côté serveur : il n'y a ni barre d'adresse ni historique à suivre,
+// et un routeur partagé entre deux rendus mélangerait leurs pages.
+export function creerRouteur({ navigateur = true } = {}) {
+  const routeur = createRouter({
+    history: navigateur ? createWebHistory() : createMemoryHistory(),
+    routes,
+    scrollBehavior: () => ({ top: 0 }),
+  });
+  if (!navigateur) return routeur;
+
+  // applique titre, description et adresse de référence après chaque changement de page
+  const poser = (selecteur, attribut, valeur) => {
+    const el = document.head.querySelector(selecteur);
+    if (el) el.setAttribute(attribut, valeur);
+  };
+  // données structurées de la page : posées à l'arrivée, retirées quand la page suivante n'en a pas
+  const poserDonnees = (donnees) => {
+    let el = document.getElementById('donnees-page');
+    if (!donnees) return el?.remove();
+    if (!el) {
+      el = document.createElement('script');
+      el.type = 'application/ld+json';
+      el.id = 'donnees-page';
+      document.head.appendChild(el);
+    }
+    el.textContent = enScript(donnees);
+  };
+  // Appliquée à chaque changement de page, et de nouveau par la page d'un projet quand ses données
+  // arrivent : à ce moment-là seulement, son titre est connu.
+  const appliquer = (vers) => {
+    const t = enTete(vers);
+    document.title = t.titre;
+    poser('meta[name="description"]', 'content', t.description);
+    poser('meta[property="og:title"]', 'content', t.titre);
+    poser('meta[property="og:description"]', 'content', t.description);
+    poser('meta[property="og:url"]', 'content', t.adresse);
+    poser('link[rel="canonical"]', 'href', t.canonique);
+    poserDonnees(donneesDePage(vers));
+  };
+  routeur.afterEach(appliquer);
+  routeur.appliquerEnTete = () => appliquer(routeur.currentRoute.value);
+  return routeur;
+}

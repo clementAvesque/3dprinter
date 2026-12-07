@@ -1,21 +1,15 @@
 <script setup>
 // Où trouver des modèles 3D : quelques catalogues publics, pour le visiteur qui arrive sans fichier.
+// La liste est dans contenu/catalogues.js — la page /pieces-de-rechange-3d cite les mêmes.
 // Rien n'est chargé depuis ces sites (la CSP du serveur n'autorise que ses propres fichiers, même pour
 // les images) : ce sont de simples liens, ouverts dans un nouvel onglet. Le serveur pose déjà
 // « Referrer-Policy: no-referrer », donc la sortie ne dit pas d'où vient le visiteur.
 import { onBeforeUnmount, watch } from 'vue';
+import { CATALOGUES as SITES } from '../contenu/catalogues.js';
 
 const props = defineProps({ ouvert: Boolean });
 const emit = defineEmits(['fermer']);
 
-const SITES = [
-  { nom: 'Printables', hote: 'printables.com', url: 'https://www.printables.com/',
-    quoi: 'Le catalogue de Prusa : modèles gratuits, bien décrits et souvent éprouvés par la communauté.' },
-  { nom: 'MakerWorld', hote: 'makerworld.com', url: 'https://makerworld.com/',
-    quoi: 'Le catalogue de Bambu Lab : très fourni, entièrement gratuit, beaucoup de nouveautés.' },
-  { nom: 'Thingiverse', hote: 'thingiverse.com', url: 'https://www.thingiverse.com/',
-    quoi: 'Le plus ancien et le plus gros : on y trouve de tout, gratuitement.' },
-];
 
 function touche(e) {
   if (e.key === 'Escape') emit('fermer');

@@ -1,0 +1,175 @@
+<script setup>
+// « Quelle précision attendre d'une impression 3D » — la question de celui qui a une pièce mécanique à
+// faire faire et qui veut savoir si ça va entrer. L'accueil en donne le tableau ; cette page explique
+// ce que le procédé ajoute et comment dessiner pour que ça marche du premier coup.
+//
+// Chaque chiffre vient du profil réel de la machine (serveur/orca/kobra3/*.json) ou de la fiche de
+// l'imprimante (serveur/src/db-boutique.js) : buse 0,4 mm, couches 0,20 mm, 3 périmètres, 5 couches
+// dessus et 4 dessous, remplissage gyroïde à 15 %, supports arborescents dès 30°, bordure automatique
+// de 8 mm, compensation de patte d'éléphant 0,15 mm, parois fines non reconstituées, aucune
+// compensation sur les perçages. Si le profil change, cette page change avec lui.
+//
+// Les emplacements de photos restent vides tant qu'il n'y a pas de photo (components/Photo.vue) : une
+// macro des couches et un pied à coulisse sur une pièce valent mieux que n'importe quelle description.
+import Photo from '../components/Photo.vue';
+</script>
+
+<template>
+  <main class="page-contenu">
+    <section>
+      <h1>Précision d'une impression 3D : ce qu'on peut vraiment attendre</h1>
+      <p class="intro">
+        Les pièces sont imprimées par dépôt de filament fondu, avec un profil qui vise les tolérances
+        générales de la norme <strong>ISO 2768-m</strong> — la référence habituelle en mécanique pour les
+        cotes sans indication particulière. En clair : un perçage prévu pour une vis M3 reçoit une vis
+        M3. Mais le procédé laisse des traces que personne ne peut faire disparaître, et il vaut mieux
+        les connaître avant de dessiner.
+      </p>
+    </section>
+
+    <section class="chiffres">
+      <div class="chiffre"><b>± 0,2 mm</b><span>de 6 à 30 mm (ISO 2768-m)</span></div>
+      <div class="chiffre"><b>0,4 mm</b><span>diamètre de buse</span></div>
+      <div class="chiffre"><b>0,20 mm</b><span>hauteur de couche</span></div>
+      <div class="chiffre"><b>250 × 250 × 260</b><span>volume maximal, en mm</span></div>
+    </section>
+
+    <section>
+      <h2>Les tolérances visées</h2>
+      <table>
+        <thead><tr><th>Dimension</th><th>Écart admis</th></tr></thead>
+        <tbody>
+          <tr><td>jusqu'à 6 mm</td><td>± 0,1 mm</td></tr>
+          <tr><td>de 6 à 30 mm</td><td>± 0,2 mm</td></tr>
+          <tr><td>de 30 à 120 mm</td><td>± 0,3 mm</td></tr>
+        </tbody>
+      </table>
+      <Photo nom="mesure" />
+      <p>
+        Une pièce dont les cotes respectent ces écarts est conforme ; c'est la définition retenue par les
+        <RouterLink to="/cgv">conditions générales de vente</RouterLink>, article 10. Ce sont des
+        tolérances générales, pas une promesse de reproduire une cote au centième : l'impression par
+        dépôt de filament n'est pas de l'usinage.
+      </p>
+    </section>
+
+    <section>
+      <h2>Ce que fait la machine, réglage par réglage</h2>
+      <div class="blocs">
+        <article class="bloc">
+          <h3>Buse de 0,4 mm</h3>
+          <p>C'est la largeur du trait déposé. Aucun détail plus fin que cette valeur ne peut exister sur
+            la pièce : il n'y a pas de trait plus mince.</p>
+        </article>
+        <article class="bloc">
+          <h3>Couches de 0,20 mm</h3>
+          <p>La première comme les autres. C'est la hauteur de la marche d'escalier sur une surface
+            inclinée ou courbe, et la finesse verticale maximale.</p>
+        </article>
+        <article class="bloc">
+          <h3>Trois périmètres</h3>
+          <p>Soit environ 1,2 mm de matière pleine sur le contour. Une paroi dessinée plus fine que ça
+            n'est pas pleine, elle est creuse ou absente.</p>
+        </article>
+        <article class="bloc">
+          <h3>Cinq couches dessus, quatre dessous</h3>
+          <p>1 mm de peau en haut, 0,8 mm en bas : assez pour fermer proprement sur un remplissage à
+            15 %, pas assez pour porter une charge ponctuelle.</p>
+        </article>
+        <article class="bloc">
+          <h3>Remplissage gyroïde à 15 %</h3>
+          <p>Une trame qui tient dans les trois directions, et non un nid d'abeille orienté. C'est le
+            réglage par défaut ; tu peux le changer dans l'atelier.</p>
+        </article>
+        <article class="bloc">
+          <h3>Supports arborescents dès 30°</h3>
+          <p>Posés automatiquement sous les porte-à-faux. Ils s'enlèvent facilement mais laissent de
+            petites marques au point de contact.</p>
+        </article>
+      </div>
+    </section>
+
+    <section>
+      <h2>Ce que le procédé ajoute, et qu'aucun réglage n'enlève</h2>
+      <ul>
+        <li><strong>Les lignes de couches se voient.</strong> Sur une face verticale elles sont régulières ;
+          sur une surface courbe ou faiblement inclinée, elles forment un escalier de 0,2 mm de marche.</li>
+        <li><strong>Le dessous et le dessus n'ont pas le même aspect.</strong> La face posée sur le plateau
+          en prend le fini, lisse et brillant ; les autres gardent le grain du dépôt.</li>
+        <li><strong>Les supports laissent des marques.</strong> Quelques points rugueux sous les parties
+          en porte-à-faux, à ébavurer si l'aspect compte.</li>
+        <li><strong>Une bordure peut être ajoutée</strong> autour de la pièce, sur 8 mm, quand sa base est
+          trop petite pour tenir au plateau. Elle se détache, en laissant une arête vive à reprendre.</li>
+        <li><strong>La première couche s'élargit un peu</strong> sous le poids de la pièce — ce qu'on appelle
+          la patte d'éléphant. Une compensation de 0,15 mm est déjà appliquée dans le profil, mais le
+          premier millimètre reste le moins précis de la pièce.</li>
+      </ul>
+      <Photo nom="couches" />
+      <p>
+        Rien de tout cela n'est un défaut au sens des CGV : c'est inhérent à la technique, et une pièce
+        qui les présente tout en respectant ses cotes est conforme.
+      </p>
+    </section>
+
+    <section>
+      <h2>Les perçages sortent toujours un peu petits</h2>
+      <p>
+        C'est le piège le plus courant. Un trou est imprimé par une suite de segments droits, et la buse,
+        qui a une largeur, mord légèrement vers l'intérieur à chaque virage. Résultat : un trou dessiné à
+        3 mm mesure quelques dixièmes de moins une fois imprimé. <strong>Aucune compensation n'est
+        appliquée</strong> dans le profil — le fichier est imprimé tel quel, sans correction silencieuse
+        qui fausserait les autres cotes.
+      </p>
+      <p>
+        Donc : si une vis doit <em>passer</em> dans le trou, dessine-le un peu plus grand que son
+        diamètre nominal. Si elle doit <em>mordre</em> dans la matière, un trou légèrement sous-coté est
+        au contraire ce que tu veux. Et pour un assemblage sérieux, un insert fileté posé à chaud tient
+        bien mieux qu'un filetage imprimé.
+      </p>
+    </section>
+
+    <section>
+      <h2>Cinq règles pour que ça marche du premier coup</h2>
+      <ol>
+        <li><strong>Pas de paroi sous 1,2 mm.</strong> Plus fin, le profil ne reconstitue pas les parois
+          minces : elles disparaissent purement et simplement de la pièce imprimée.</li>
+        <li><strong>Prévois du jeu entre deux pièces qui s'emboîtent</strong> — de l'ordre de trois à
+          quatre dixièmes de millimètre au diamètre. Deux pièces dessinées jointives ne rentreront pas.</li>
+        <li><strong>Oriente la pièce pour que l'effort ne tire pas entre les couches.</strong> Une pièce
+          est nettement plus solide dans le plan des couches qu'entre elles : un crochet imprimé debout
+          casse à la base, le même couché tient.</li>
+        <li><strong>Pose la plus grande face à plat.</strong> Moins de supports, moins de marques, une
+          meilleure accroche et souvent moins de matière — donc un prix plus bas.</li>
+        <li><strong>Au-delà de 250 × 250 × 260 mm, coupe la pièce</strong> en plusieurs morceaux à
+          assembler : c'est le volume utile de la machine.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>Et si le résultat n'est pas conforme</h2>
+      <p>
+        Les garanties légales s'appliquent pleinement : conformité (articles L217-3 et suivants du code de
+        la consommation) et vices cachés. Une pièce hors tolérances est reprise ou refaite, sans frais.
+        En revanche, une pièce conforme au fichier fourni mais inadaptée à l'usage prévu ne peut pas
+        l'être : le modèle reste ta responsabilité, puisque je l'imprime tel quel sans le redessiner.
+      </p>
+    </section>
+
+    <section class="bande">
+      <h2>Un doute sur ta pièce ?</h2>
+      <p>Dépose-la dans l'atelier : tu la verras sur le plateau, à l'échelle, avant de décider quoi que ce soit.</p>
+      <div class="appels">
+        <RouterLink to="/atelier" class="appel">Déposer mes fichiers</RouterLink>
+        <RouterLink to="/pla-impression-3d" class="appel discrete">Ce que supporte le PLA</RouterLink>
+      </div>
+    </section>
+  </main>
+</template>
+
+<style scoped>
+.page-contenu ul, .page-contenu ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+/* Les liens de texte prennent la couleur d'accent, les appels à l'action non : un bouton plein est
+   déjà de cette couleur, et son libellé y disparaîtrait. :not() plutôt qu'une règle de rattrapage,
+   pour que le cas ne puisse pas revenir en ajoutant un bouton. */
+.page-contenu a:not(.appel) { color: var(--accent); }
+</style>

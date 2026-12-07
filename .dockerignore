@@ -5,6 +5,7 @@
 !web_printer_user/front/
 web_printer_user/front/node_modules
 web_printer_user/front/dist
+web_printer_user/front/dist-ssr
 serveur/node_modules
 serveur/pki
 serveur/data

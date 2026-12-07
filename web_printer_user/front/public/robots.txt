@@ -19,4 +19,7 @@ Disallow: /mot-de-passe-oublie
 # API : ne renvoie que du JSON
 Disallow: /api/
 
+# /connexion et /inscription restent explorables — un lien du site y mène — mais le serveur leur
+# ajoute un en-tête « X-Robots-Tag: noindex » : les interdire ici empêcherait justement de le lire.
+
 Sitemap: https://printable-3d.fr/sitemap.xml

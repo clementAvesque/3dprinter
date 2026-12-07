@@ -1,0 +1,37 @@
+// Questions fréquentes de l'accueil, en données plutôt qu'en gabarit.
+//
+// Deux lecteurs s'en servent, et ils doivent dire exactement la même chose : la page, qui les affiche
+// (pages/Impression3d.vue), et les données structurées FAQPage (donnees-structurees.js), que les moteurs
+// lisent. Un balisage qui s'écarte du texte visible est une faute aux yeux de Google — et le jour où une
+// réponse change, c'est précisément ce qui arriverait si le texte était écrit deux fois.
+//
+// Ce que ça apporte : pas un résultat enrichi — depuis 2023 Google ne les montre presque plus, sauf aux
+// sites publics et de santé. Mais les moteurs de réponse (AI Overviews, ChatGPT, Perplexity) s'appuient
+// beaucoup sur ce balisage, et il dit clairement de quoi la page traite.
+
+export const QUESTIONS = [
+  {
+    q: "Quel format de fichier dois-je envoyer ?",
+    r: "Des fichiers STL, jusqu'à 100 Mo chacun. Tu peux en déposer plusieurs d'un coup, ils seront rangés ensemble sur le plateau.",
+  },
+  {
+    q: "Et si ma pièce est trop grande ?",
+    r: "L'atelier te le dit immédiatement et te propose la taille maximale qui tient sur le plateau. Au-delà, il faut découper la pièce en plusieurs morceaux à assembler.",
+  },
+  {
+    q: "Puis-je commander une seule pièce ?",
+    r: "Oui, il n'y a aucun minimum de commande. Une pièce de deux grammes coûte quarante centimes de matière.",
+  },
+  {
+    q: "Je n'ai pas de fichier 3D, peux-tu le dessiner ?",
+    r: "La boutique imprime des fichiers existants. Pour une pièce à concevoir, écris-moi : selon ce qu'il faut dessiner, je te dirai si je peux m'en charger.",
+  },
+  {
+    q: "Mes fichiers sont-ils conservés ?",
+    r: "Trente jours s'ils ne sont jamais commandés, deux ans s'ils le sont, pour pouvoir réimprimer. Ils ne servent qu'à exécuter tes commandes et ne sont transmis à personne : voir la page confidentialité.",
+  },
+  {
+    q: "Y a-t-il des pièces que tu refuses ?",
+    r: "Les armes et leurs éléments, les modèles protégés sans autorisation, les pièces destinées à contrefaire un produit, et tout ce qui touche aux aliments — couverts, vaisselle, pailles, moules. Une pièce imprimée par dépôt de filament ne peut pas être rendue sanitaire : les sillons entre les couches retiennent les bactéries et résistent au lavage.",
+  },
+];

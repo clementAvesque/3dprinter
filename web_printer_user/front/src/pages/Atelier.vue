@@ -58,7 +58,24 @@ onMounted(async () => {
   window.addEventListener('resize', mesurer);
   mesurer();
   try { await atelier.chargerImprimantes(); } catch (e) { erreur.value = e.message; }
+  const projet = routeur.currentRoute.value.query.projet;
+  if (projet) await ouvrirProjet(String(projet));
 });
+
+// « Ouvrir dans l'atelier » depuis la page d'un projet (/atelier?projet=<id>, voir pages/Projet.vue) :
+// ses pièces arrivent directement sur le plateau, sans passer par le panneau de la galerie.
+async function ouvrirProjet(id) {
+  // l'adresse est nettoyée tout de suite : sinon un rechargement de la page reposerait le projet une
+  // seconde fois par-dessus le premier, et le lien partagé traînerait un identifiant devenu inutile
+  routeur.replace({ path: '/atelier' });
+  try {
+    const p = await api('GET', `/galerie/${encodeURIComponent(id)}`);
+    if (!p.ajustable || !p.disponible) throw new Error('Les fichiers de ce projet ne sont pas partagés.');
+    await atelier.ajouterProjet(p);
+  } catch (e) {
+    erreur.value = e.message || "Ce projet n'a pas pu être ouvert.";
+  }
+}
 onBeforeUnmount(() => {
   observateur?.disconnect();
   window.removeEventListener('resize', mesurer);
@@ -312,7 +329,7 @@ function apresConnexion() {
         <p class="discret petit">Le poids et le prix exacts sont calculés au moment de la découpe.
           Expédition sous 2 semaines en général, 2 mois au plus.</p>
         <nav class="liens-legaux">
-          <RouterLink to="/impression-3d">Impression 3D</RouterLink>
+          <RouterLink to="/">Impression 3D</RouterLink>
           <RouterLink to="/projets-iot">Projets IoT</RouterLink>
           <RouterLink to="/cgv">CGV</RouterLink>
           <RouterLink to="/mentions-legales">Mentions légales</RouterLink>

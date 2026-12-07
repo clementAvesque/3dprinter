@@ -2,7 +2,8 @@
 # Construite depuis la racine du projet : elle a besoin de serveur/, protocole/ et web_printer_user/front/.
 # Aucun secret dedans : certificats et clé de l'agent arrivent par "fly secrets" (voir serveur/README.md).
 
-# 1. site client (Vue) compilé : seul le dossier dist/ passe dans l'image finale
+# 1. site client (Vue) compilé, pages publiques écrites au passage : dist/ (navigateur) et dist-ssr/
+#    (rendu par Node) passent dans l'image finale
 FROM node:22-slim AS front
 WORKDIR /front
 COPY web_printer_user/front/package.json web_printer_user/front/package-lock.json ./
@@ -10,6 +11,8 @@ RUN npm ci && npm cache clean --force
 COPY web_printer_user/front/index.html web_printer_user/front/vite.config.js ./
 COPY web_printer_user/front/public ./public
 COPY web_printer_user/front/src ./src
+# scripts/ : la préfiguration des pages publiques tourne à la fin du build (voir scripts/prefigurer.js)
+COPY web_printer_user/front/scripts ./scripts
 RUN npm run build
 
 # 2. dépendances du serveur
@@ -57,6 +60,9 @@ COPY serveur/src ./src
 COPY serveur/scripts ./scripts
 COPY serveur/orca ./orca
 COPY --from=front /front/dist /app/web_printer_user/front/dist
+# dist-ssr/ : le site rendu par Node, dont le serveur se sert pour écrire les pages de la galerie à la
+# demande (leur contenu vient de la base). Autonome : Vue, le routeur et Pinia sont dedans (vite.config.js).
+COPY --from=front /front/dist-ssr /app/web_printer_user/front/dist-ssr
 COPY serveur/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod 755 /usr/local/bin/docker-entrypoint.sh
 

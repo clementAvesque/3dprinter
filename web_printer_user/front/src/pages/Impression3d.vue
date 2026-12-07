@@ -1,12 +1,18 @@
 <script setup>
-// Page de contenu « impression 3D ». Son rôle est le référencement : l'atelier est une application, pas
-// un texte, et un moteur de recherche n'y trouve rien à lire. Tout ce qui est écrit ici décrit le service
-// réel (prix dans serveur/src/config.js, profil dans serveur/orca/kobra3, délais dans les CGV) : si l'un
-// de ces réglages change, cette page doit changer avec lui.
+// Accueil du site (route « / »). C'est la page que tous les liens désignent, donc celle qui doit se
+// lire : l'atelier, lui, est une application, et un moteur de recherche n'y trouve rien. Elle est
+// préfigurée au build (scripts/prefigurer.js), donc servie déjà écrite, sans attendre le JavaScript.
+// Tout ce qui est écrit ici décrit le service réel (prix dans serveur/src/config.js, profil dans
+// serveur/orca/kobra3, délais dans les CGV) : si l'un de ces réglages change, cette page change avec lui.
 //
 // Les illustrations sont des SVG écrits à la main : elles suivent le thème clair/sombre (currentColor et
 // variables CSS), pèsent quelques centaines d'octets, et ne font pas passer des images de banque pour des
 // pièces réellement imprimées ici. Les photos des vraies pièces viendront les remplacer.
+//
+// Les questions fréquentes viennent de contenu/questions.js : la page et les données structurées
+// FAQPage lues par les moteurs doivent dire mot pour mot la même chose (donnees-structurees.js).
+import { QUESTIONS } from '../contenu/questions.js';
+import Photo from '../components/Photo.vue';
 </script>
 
 <template>
@@ -20,12 +26,15 @@
           devis à attendre, pas d'échange d'e-mails : le plateau se prépare tout seul et le prix se calcule
           sur le poids réel de matière.
         </p>
-        <div class="appels" style="margin-top: 18px">
-          <RouterLink to="/" class="appel">Déposer mes fichiers</RouterLink>
+        <div class="appels">
+          <RouterLink to="/atelier" class="appel">Déposer mes fichiers</RouterLink>
           <a href="#prix" class="appel discrete">Voir les prix</a>
         </div>
       </div>
-      <figure>
+      <!-- La photo d'une pièce réellement sortie de la machine prendra la place du dessin : c'est la
+           première image de la page la plus importante du site, donc celle qui compte le plus. Tant
+           qu'elle n'existe pas, le dessin reste. -->
+      <Photo nom="plateau" prioritaire tailles="(max-width: 720px) 100vw, 420px">
         <!-- une pièce qui se construit couche après couche sous la buse -->
         <svg viewBox="0 0 400 300" role="img" aria-label="Une pièce imprimée couche après couche sur le plateau">
           <defs>
@@ -60,7 +69,7 @@
           </g>
           <text x="368" y="186" fill="var(--discret)" font-size="13" font-family="system-ui">0,2 mm</text>
         </svg>
-      </figure>
+      </Photo>
     </section>
 
     <!-- ----------------------------------------------------------------- chiffres -->
@@ -94,14 +103,14 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
             <path d="M3 8.5 12 4l9 4.5v7L12 20l-9-4.5z" stroke-linejoin="round" /><path d="M3 8.5 12 13l9-4.5M12 13v7" />
           </svg>
-          <h3>Boîtiers sur mesure</h3>
+          <h3><RouterLink to="/boitier-sur-mesure-3d">Boîtiers sur mesure</RouterLink></h3>
           <p>Pour une carte électronique, un capteur, une alimentation : aux bonnes cotes, avec les passages de câbles au bon endroit.</p>
         </article>
         <article class="bloc">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
             <circle cx="12" cy="12" r="3.2" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" stroke-linecap="round" />
           </svg>
-          <h3>Pièces de rechange</h3>
+          <h3><RouterLink to="/pieces-de-rechange-3d">Pièces de rechange</RouterLink></h3>
           <p>La poignée cassée, l'engrenage introuvable, le clips du lave-vaisselle que le fabricant ne vend plus.</p>
         </article>
         <article class="bloc">
@@ -133,6 +142,12 @@
           <p>Un gabarit de perçage, une butée, un rangement d'outils taillé pour les tiens.</p>
         </article>
       </div>
+      <p>
+        Ces exemples ne sont pas théoriques :
+        <RouterLink to="/galerie">la galerie</RouterLink> montre les pièces réellement sorties de cette
+        imprimante, publiées par les clients qui les ont commandées, avec leur poids, leur durée et leur
+        prix exacts.
+      </p>
     </section>
 
     <!-- ----------------------------------------------------------------- matière -->
@@ -149,6 +164,9 @@
         au-delà d'une cinquantaine de degrés — donc pas de pièce laissée en plein soleil dans une voiture —
         et il supporte mal les efforts répétés, comme une charnière manipulée tous les jours. Si ton usage
         tombe dans ces cas-là, écris-moi avant.
+      </p>
+      <p class="suite">
+        <RouterLink to="/pla-impression-3d">Températures, résistance, étanchéité : tout ce que supporte le PLA</RouterLink>
       </p>
     </section>
 
@@ -173,6 +191,9 @@
         supports, et un fini différent entre la face posée sur le plateau et les autres. C'est inhérent à la
         technique, pas un défaut.
       </p>
+      <p class="suite">
+        <RouterLink to="/precision-impression-3d">Les réglages de la machine, et comment dessiner pour que ça entre du premier coup</RouterLink>
+      </p>
     </section>
 
     <!-- ----------------------------------------------------------------- prix -->
@@ -193,6 +214,9 @@
         </tbody>
       </table>
       <p>Plusieurs devis commandés ensemble partent dans un seul colis : la livraison n'est comptée qu'une fois.</p>
+      <p class="suite">
+        <RouterLink to="/prix-impression-3d">Ce qui est compté dans le poids, et quatre exemples chiffrés</RouterLink>
+      </p>
     </section>
 
     <!-- ----------------------------------------------------------------- délais -->
@@ -214,29 +238,9 @@
     <!-- ----------------------------------------------------------------- questions -->
     <section>
       <h2>Questions fréquentes</h2>
-      <details class="question">
-        <summary>Quel format de fichier dois-je envoyer ?</summary>
-        <p>Des fichiers STL, jusqu'à 100 Mo chacun. Tu peux en déposer plusieurs d'un coup, ils seront rangés ensemble sur le plateau.</p>
-      </details>
-      <details class="question">
-        <summary>Et si ma pièce est trop grande ?</summary>
-        <p>L'atelier te le dit immédiatement et te propose la taille maximale qui tient sur le plateau. Au-delà, il faut découper la pièce en plusieurs morceaux à assembler.</p>
-      </details>
-      <details class="question">
-        <summary>Puis-je commander une seule pièce ?</summary>
-        <p>Oui, il n'y a aucun minimum de commande. Une pièce de deux grammes coûte quarante centimes de matière.</p>
-      </details>
-      <details class="question">
-        <summary>Je n'ai pas de fichier 3D, peux-tu le dessiner ?</summary>
-        <p>La boutique imprime des fichiers existants. Pour une pièce à concevoir, écris-moi : selon ce qu'il faut dessiner, je te dirai si je peux m'en charger.</p>
-      </details>
-      <details class="question">
-        <summary>Mes fichiers sont-ils conservés ?</summary>
-        <p>Trente jours s'ils ne sont jamais commandés, deux ans s'ils le sont, pour pouvoir réimprimer. Ils ne servent qu'à exécuter tes commandes et ne sont transmis à personne : voir la page confidentialité.</p>
-      </details>
-      <details class="question">
-        <summary>Y a-t-il des pièces que tu refuses ?</summary>
-        <p>Les armes et leurs éléments, les modèles protégés sans autorisation, les pièces destinées à contrefaire un produit, et tout ce qui touche aux aliments — couverts, vaisselle, pailles, moules. Une pièce imprimée par dépôt de filament ne peut pas être rendue sanitaire : les sillons entre les couches retiennent les bactéries et résistent au lavage.</p>
+      <details v-for="(question, i) in QUESTIONS" :key="i" class="question">
+        <summary>{{ question.q }}</summary>
+        <p>{{ question.r }}</p>
       </details>
     </section>
 
@@ -244,8 +248,9 @@
     <section class="bande">
       <h2>Ton fichier est prêt ?</h2>
       <p>Dépose-le dans l'atelier : tu auras le poids, la durée et le prix avant de créer le moindre compte.</p>
-      <div class="appels" style="justify-content: center">
-        <RouterLink to="/" class="appel">Déposer mes fichiers</RouterLink>
+      <div class="appels">
+        <RouterLink to="/atelier" class="appel">Déposer mes fichiers</RouterLink>
+        <RouterLink to="/galerie" class="appel discrete">Voir des pièces déjà imprimées</RouterLink>
         <RouterLink to="/projets-iot" class="appel discrete">Projet avec de l'électronique ?</RouterLink>
       </div>
     </section>
@@ -253,6 +258,11 @@
 </template>
 
 <style scoped>
+/* « La suite est là » : un lien de fin de section vers la page qui traite le sujet en entier. Volontairement
+   discret — la section se lit seule, le lien n'est pas un appel à l'action de plus. */
+.suite a { color: var(--accent); font-size: 14px; }
+.bloc h3 a { color: inherit; }
+
 /* La pièce se construit couche par couche pendant que la buse balaie : c'est le geste même de
    l'impression. Boucle de 7 s, assez lente pour ne pas distraire de la lecture. */
 .buse { animation: buse-balaye 3.5s ease-in-out infinite; }

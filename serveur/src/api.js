@@ -5,6 +5,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const url = require('node:url');
 const express = require('express');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
@@ -48,6 +49,31 @@ function creerApi({ config, db, hub, journal, courriel = creerCourriel(config), 
     strictTransportSecurity: { maxAge: 31536000, includeSubDomains: true },
     crossOriginResourcePolicy: { policy: 'same-origin' },
   }));
+
+  // ------------------------------------------------------------ une seule adresse pour le site
+  // Le site répond sur printable-3d.fr, sur www, et sur l'adresse technique .fly.dev : trois noms pour
+  // un contenu identique. La balise canonique de index.html n'est qu'un indice que les moteurs peuvent
+  // ignorer, et l'adresse .fly.dev reste explorable telle quelle — d'où une redirection, qui tranche.
+  // Jamais sur /api/ ni /sante : la surveillance de l'hébergeur appelle /sante sur l'adresse interne de
+  // la machine, et un 301 la ferait passer pour en panne. Jamais en développement non plus : l'adresse
+  // de référence y est http://localhost (dev.env), donc la condition ci-dessous écarte le cas.
+  const HOTE_LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])(:|$)/;
+  const adresseSite = (() => {
+    try {
+      const u = new URL(config.boutique.urlSite);
+      return u.protocol === 'https:' && !HOTE_LOCAL.test(u.host) ? u : null;
+    } catch { return null; }
+  })();
+  if (adresseSite) {
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+      if (req.path === '/sante' || req.path.startsWith('/api/')) return next();
+      const hote = String(req.headers.host || '').toLowerCase();
+      // un appel direct à la machine (tests, sonde locale) n'a rien à voir avec un visiteur : on le laisse
+      if (!hote || hote === adresseSite.host || HOTE_LOCAL.test(hote)) return next();
+      return res.redirect(301, adresseSite.origin + req.originalUrl);
+    });
+  }
 
   // site sur un autre domaine : seul celui-là, avec cookies
   if (config.api.origineSite) {
@@ -607,15 +633,162 @@ function creerApi({ config, db, hub, journal, courriel = creerCourriel(config), 
   // servi à la même adresse que l'API : les liens des e-mails (/verifier, /reinitialiser) y mènent
 
   const site = config.siteClient;
-  if (site && fs.existsSync(path.join(site, 'index.html'))) {
+  const cheminPlan = site ? path.join(site, '.prefigure', 'pages.json') : '';
+  if (site && fs.existsSync(path.join(site, 'index.html')) && fs.existsSync(cheminPlan)) {
+    // Adresses du site, écrites au build à partir du routeur lui-même et de rien d'autre
+    // (web_printer_user/front/src/router.js -> planDesPages, scripts/prefigurer.js -> pages.json).
+    // Ce qui n'y figure pas répond 404 : avant, le repli servait index.html avec un code 200 pour
+    // n'importe quelle adresse inventée, et le routeur Vue renvoyait vers l'accueil. Les moteurs y
+    // voyaient donc un nombre illimité de doublons de la page d'accueil, tous en 200 (« soft 404 »
+    // dans la Search Console), explorés à la place des vraies pages.
+    //
+    // Le plan est lu ici plutôt que recopié : une page ajoutée au routeur est servie, écrite et
+    // annoncée dans le plan du site sans qu'aucune liste ait à suivre. Les trois listes à la main
+    // qu'il remplace finissaient par se contredire, en silence.
+    const PLAN = JSON.parse(fs.readFileSync(cheminPlan, 'utf8'));
+    const PAGES = PLAN.pages;
+    // Adresses qui ont changé de place : elles sont peut-être déjà dans un index ou dans un signet, donc
+    // elles mènent à la nouvelle plutôt que de disparaître. /impression-3d est devenue l'accueil.
+    const DEMENAGEES = { '/impression-3d': '/' };
+    // /devis/<identifiant public> et /commande/<identifiant public> : la page demande ensuite l'objet à
+    // l'API, qui vérifie l'identifiant et le propriétaire. Ici on ne juge que la forme de l'adresse.
+    const AVEC_ID = /^\/(devis|commande)\/[A-Za-z0-9-]{1,64}$/;
+    // /galerie/<identifiant public d'une publication> : page publique, rendue ici (voir plus bas) et
+    // répondant 404 si le projet n'existe pas ou a été retiré par son auteur.
+    const PROJET = /^\/galerie\/([A-Za-z0-9-]{1,64})$/;
+    // Formulaires de compte : explorables (le site y mène) mais sans intérêt dans un index — personne ne
+    // cherche un champ de mot de passe. Un en-tête plutôt qu'une interdiction dans robots.txt : interdire
+    // l'exploration empêcherait de lire la consigne, et l'adresse pourrait quand même apparaître, nue.
+    // Marquées « sansIndex » sur leur route.
+    const SANS_INDEX = PLAN.sansIndex;
+
+    // Pages écrites une fois pour toutes au build (web_printer_user/front/scripts/prefigurer.js) : le
+    // texte est dans le fichier servi, pas construit par le navigateur. Sans elles, une page de contenu
+    // arrivait vide — lisible par Google en seconde passe, par personne d'autre.
+    const PREFIGUREES = path.join(site, '.prefigure');
+    const nomPrefigure = (p) => (p === '/' ? 'accueil' : p.slice(1).replace(/\//g, '_'));
+    const prefigurees = new Set(fs.existsSync(PREFIGUREES)
+      ? fs.readdirSync(PREFIGUREES).filter((f) => f.endsWith('.html')).map((f) => f.slice(0, -5))
+      : []);
+    if (!prefigurees.size) console.warn('aucune page préfigurée : le site sera servi vide aux moteurs de recherche');
+
+    // Pages de la galerie : leur contenu vient de la base, elles ne peuvent donc pas être écrites au
+    // build comme les autres. Le serveur les rend à la demande, avec exactement le même code
+    // (web_printer_user/front/src/entree-ssr.js, compilé dans dist-ssr/ par « npm run build ») : une
+    // seule façon d'écrire une page, qu'elle soit figée ou non.
+    //
+    // Le paquet est chargé une fois, au premier visiteur, et gardé : c'est du code ES, importé depuis un
+    // module CommonJS, donc par import() dynamique. Le gabarit (dist/index.html) est lu une fois aussi.
+    const CHEMIN_SSR = path.join(site, '..', 'dist-ssr', 'entree-ssr.js');
+    const gabarit = fs.readFileSync(path.join(site, 'index.html'), 'utf8');
+    let paquetSsr = null;
+    const ecrivain = () => (paquetSsr ??= import(url.pathToFileURL(CHEMIN_SSR).href)
+      .then((m) => m.ecrirePage)
+      .catch((e) => { paquetSsr = null; throw e; }));
+
+    // Plan du site. Les pages qui ne bougent pas viennent du plan écrit au build : chaque route porte
+    // la date de sa dernière mise à jour, à côté de son titre et de sa description, là où on la voit en
+    // modifiant la page. La galerie s'y ajoute au moment de servir le fichier — une adresse par projet
+    // publié, avec sa date réelle : ces pages-là apparaissent et disparaissent avec les publications
+    // des clients, aucune liste figée ne peut les suivre. Avant express.static, qui servirait sinon un
+    // fichier statique à la place.
+    //
+    // Le domaine est celui du routeur (PLAN.site), donc exactement celui des adresses de référence
+    // écrites dans les pages : un plan du site doit annoncer les adresses canoniques, pas d'autres.
+    //
+    // Une page qui porte des photos les annonce avec elle, par l'extension image de sitemaps.org :
+    // c'est ce que Google Images lit, et Google Images amène ses propres visiteurs. La liste est
+    // relevée sur le HTML rendu au build (scripts/prefigurer.js), pas tenue à la main.
+    const IMAGE_NS = 'http://www.google.com/schemas/sitemap-image/1.1';
+    const entreePlan = (loc, maj, images = []) => `  <url>\n    <loc>${PLAN.site}${loc}</loc>\n`
+      + `    <lastmod>${maj}</lastmod>\n`
+      + images.map((i) => `    <image:image><image:loc>${PLAN.site}${i}</image:loc></image:image>\n`).join('')
+      + '  </url>\n';
+    const jourDe = (ms) => new Date(ms).toISOString().slice(0, 10);
+    // le préfixe image: n'est déclaré que s'il sert : un espace de noms inutilisé n'apprend rien
+    const avecImages = PLAN.plan.some((e) => e.images?.length);
+    app.get('/sitemap.xml', (req, res) => {
+      const projets = boutique.projetsPublies();
+      let x = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"'
+        + (avecImages ? `\n        xmlns:image="${IMAGE_NS}"` : '') + '>\n';
+      for (const { adresse, maj, images } of PLAN.plan) x += entreePlan(adresse, maj, images);
+      // Galerie vide : elle n'est pas annoncée. Une page qui dit « aucun projet pour le moment » n'a
+      // rien à offrir à quelqu'un qui cherche.
+      if (projets.length) {
+        x += entreePlan('/galerie', jourDe(Math.max(...projets.map((pr) => pr.cree_le))));
+        for (const pr of projets) x += entreePlan(`/galerie/${pr.id}`, jourDe(pr.cree_le));
+      }
+      res.type('application/xml').set('Cache-Control', 'no-cache').send(`${x}</urlset>\n`);
+    });
+
+    // /index.html est la même page que / : une seule des deux doit répondre 200. Avant express.static,
+    // qui la servirait sinon telle quelle.
+    app.get('/index.html', (req, res) => res.redirect(301, '/'));
+
     // fichiers de build au nom unique (hash) : gardés en cache un an ; le reste revalidé à chaque fois
     app.use('/assets', express.static(path.join(site, 'assets'), { immutable: true, maxAge: '365d' }));
     app.use(express.static(site, { index: false, maxAge: 0 }));
+
     // pages de l'application (/verifier, /compte, /devis/12...) : index.html, le routeur Vue fait le reste.
     // Pas pour l'API, ni pour un fichier absent (extension) : ceux-là restent des 404.
+    const envoyer = (res, code, chemin) => {
+      res.status(code).set('Cache-Control', 'no-cache');
+      // page introuvable (lien cassé) ou formulaire de compte : rien à indexer
+      if (code === 404 || SANS_INDEX.includes(chemin)) res.set('X-Robots-Tag', 'noindex');
+      const nom = code === 200 ? nomPrefigure(chemin) : null;
+      // la page écrite si elle existe, sinon le gabarit vide que le navigateur remplira (atelier, compte)
+      return res.sendFile(prefigurees.has(nom) ? path.join(PREFIGUREES, `${nom}.html`) : path.join(site, 'index.html'));
+    };
+
+    // Rend /galerie ou /galerie/<id> et la sert écrite, les projets déposés dedans pour que le
+    // navigateur reprenne le même HTML sans rappeler l'API. Un projet retiré n'existe plus : 404.
+    const servirGalerie = async (res, chemin) => {
+      const id = PROJET.exec(chemin)?.[1];
+      let precharge;
+      if (id) {
+        const projet = boutique.projetPublie(id);
+        if (!projet) return envoyer(res, 404, chemin);
+        precharge = { parId: { [id]: projet } };
+      } else {
+        // la liste ET chaque projet : cliquer un projet depuis la galerie n'appelle alors plus l'API
+        const liste = boutique.projetsPublies();
+        precharge = { liste, parId: Object.fromEntries(liste.map((pr) => [pr.id, pr])) };
+      }
+      try {
+        const { page } = await (await ecrivain())(gabarit, chemin, precharge);
+        return res.status(200).set('Cache-Control', 'no-cache').type('html').send(page);
+      } catch (e) {
+        // Le rendu a échoué (paquet absent, bogue dans une page) : plutôt qu'une erreur, le gabarit vide,
+        // que le navigateur remplira comme avant. La page reste utilisable ; seuls les moteurs la voient
+        // nue, et la trace dit pourquoi.
+        console.error(`rendu de ${chemin} :`, e);
+        return envoyer(res, 200, chemin);
+      }
+    };
     app.get(/^(?!\/api\/|\/sante$)[^.]*$/, (req, res) => {
-      res.set('Cache-Control', 'no-cache').sendFile(path.join(site, 'index.html'));
+      const p = req.path;
+      const i = req.originalUrl.indexOf('?');
+      const requete = i === -1 ? '' : req.originalUrl.slice(i);   // conservée par les redirections
+      // barre oblique finale : même page, donc on y renvoie plutôt que de la servir deux fois
+      const sansBarre = p.length > 1 ? p.replace(/\/+$/, '') : p;
+      if (AVEC_ID.test(sansBarre) || PROJET.test(sansBarre)) {
+        // pas de passage en minuscules ici : l'identifiant ferait partie du lot et ne désignerait plus rien
+        if (sansBarre !== p) return res.redirect(301, sansBarre + requete);
+        return PROJET.test(p) ? servirGalerie(res, p) : envoyer(res, 200, p);
+      }
+      const normale = sansBarre.toLowerCase();
+      if (DEMENAGEES[normale]) return res.redirect(301, DEMENAGEES[normale] + requete);
+      if (normale !== p && PAGES.includes(normale)) return res.redirect(301, normale + requete);
+      // la galerie est la seule page à être rendue ici même : son contenu change à chaque publication
+      if (p === '/galerie') return servirGalerie(res, p);
+      return envoyer(res, PAGES.includes(p) ? 200 : 404, p);
     });
+  } else if (site && fs.existsSync(path.join(site, 'index.html'))) {
+    // Le site est compilé mais sans son plan : il date d'avant pages.json, ou la préfiguration a été
+    // sautée. Le servir quand même voudrait dire deviner ses adresses — donc répondre 200 à n'importe
+    // quoi, ce que tout le reste de ce fichier s'emploie à empêcher. Mieux vaut le dire franchement.
+    console.warn(`plan des pages absent (${cheminPlan}) : relance « npm run build » dans `
+      + "web_printer_user/front. En attendant, seule l'API est servie.");
   } else if (site) {
     console.warn(`site client absent (${site}) : seule l'API est servie`);
   }

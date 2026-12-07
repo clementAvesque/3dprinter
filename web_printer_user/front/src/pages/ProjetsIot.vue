@@ -19,7 +19,7 @@
           main, un logiciel qui tourne dessus, une liaison sûre vers un serveur, et une interface pour le
           piloter. Je conçois et réalise cet ensemble — du boîtier imprimé en 3D jusqu'à la page web.
         </p>
-        <div class="appels" style="margin-top: 18px">
+        <div class="appels">
           <a href="mailto:contact@printable-3d.fr?subject=Projet%20IoT" class="appel">Parler de ton projet</a>
           <a href="#exemple" class="appel discrete">Voir un exemple réel</a>
         </div>
@@ -134,7 +134,7 @@
       <p>
         C'est aussi ce qui permet d'avancer par itérations courtes : imprimer une version le soir, la tenir
         en main le lendemain, corriger, recommencer.
-        <RouterLink to="/impression-3d">Voir le service d'impression</RouterLink>.
+        <RouterLink to="/">Voir le service d'impression</RouterLink>.
       </p>
     </section>
 
@@ -164,9 +164,9 @@
     <section class="bande">
       <h2>Raconte-moi ton idée</h2>
       <p>Même floue. Deux phrases sur ce que l'objet devrait faire suffisent pour savoir si c'est faisable et par où commencer.</p>
-      <div class="appels" style="justify-content: center">
+      <div class="appels">
         <a href="mailto:contact@printable-3d.fr?subject=Projet%20IoT" class="appel">Écrire à contact@printable-3d.fr</a>
-        <RouterLink to="/impression-3d" class="appel discrete">Juste une pièce à imprimer ?</RouterLink>
+        <RouterLink to="/" class="appel discrete">Juste une pièce à imprimer ?</RouterLink>
       </div>
     </section>
   </main>

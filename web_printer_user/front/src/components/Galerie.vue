@@ -86,6 +86,9 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', touche); document.
           <h2 id="galerie-titre">Projets réalisés</h2>
           <p class="discret">Validés par notre atelier et partagés par leurs auteurs. Clique sur un projet : il s'ouvre sur ton plateau,
             tu changes la taille et le nombre d'exemplaires, puis tu découpes.</p>
+          <!-- chaque projet a aussi une page à lui, qui se lit et se partage (pages/Galerie.vue) -->
+          <p class="discret">Pour les lire en détail ou partager un lien :
+            <RouterLink to="/galerie" @click="emit('fermer')">la galerie en pages</RouterLink>.</p>
         </div>
         <input v-if="projets.length" v-model="recherche" class="recherche" type="search" placeholder="Chercher un projet, un auteur…"
                aria-label="Chercher dans la galerie">

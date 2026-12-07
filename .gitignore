@@ -34,6 +34,7 @@ agent/tmp/
 # recréés par « npm ci », « npm run build » ou « pip install -r requirements.txt »
 node_modules/
 web_printer_user/front/dist/
+web_printer_user/front/dist-ssr/
 .venv/
 venv/
 __pycache__/
