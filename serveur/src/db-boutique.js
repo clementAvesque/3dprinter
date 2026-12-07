@@ -297,14 +297,38 @@ function schemaBoutique(db) {
   // les STL du projet s'ouvrent dans l'atelier des visiteurs (pour les ajuster). Toutes les publications, y compris
   // celles d'avant cette colonne (décision de l'exploitant, auteurs prévenus par lui) ; 0 = aperçu seul.
   ajouterColonne('publications', 'partage_stl', 'INTEGER NOT NULL DEFAULT 1');
-  // photo de la piece imprimee, deposee par l'auteur : chemin sur le volume (photos/<uuid>.<ext>) et date
-  // du depot, qui sert aussi a renouveler le cache des navigateurs quand elle est remplacee.
-  ajouterColonne('publications', 'photo', 'TEXT');
-  ajouterColonne('publications', 'photo_le', 'INTEGER');
-  // dimensions de la photo : la page reserve la place avant qu'elle n'arrive (pas de saut de mise en
-  // page), et l'apercu partage sur les reseaux annonce les bonnes.
-  ajouterColonne('publications', 'photo_l', 'INTEGER');
-  ajouterColonne('publications', 'photo_h', 'INTEGER');
+  // Photos de la piece imprimee, deposees par l'auteur : jusqu'a trois par projet. Trois parce qu'une
+  // seule vue ne dit pas une piece (dessus, dessous, en main), et parce que le modele 3D qui tenait cette
+  // place rendait mal : un maillage gris tournant ne montre ni la couleur ni l'etat des couches.
+  //  - rang : 1 a 3, ordre d'affichage, et numero dans l'adresse publique et le nom du fichier ;
+  //  - cree_le : date du depot, empreinte du cache des navigateurs (remplacer la photo change l'adresse) ;
+  //  - largeur/hauteur : la page reserve la place avant que l'image n'arrive (sinon elle saute), et
+  //    l'apercu partage sur les reseaux annonce les vraies dimensions.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS publication_photos (
+      id             INTEGER PRIMARY KEY,
+      publication_id INTEGER NOT NULL REFERENCES publications(id) ON DELETE CASCADE,
+      rang           INTEGER NOT NULL,
+      chemin         TEXT NOT NULL,                  -- photos/<uuid>-<rang>.<ext> sur le volume
+      largeur        INTEGER NOT NULL,
+      hauteur        INTEGER NOT NULL,
+      cree_le        INTEGER NOT NULL,
+      UNIQUE (publication_id, rang)
+    );
+  `);
+  // la photo unique d'avant (colonnes photo*) devient la premiere photo de son projet, fichier compris :
+  // son chemin ne change pas, elle garde juste un rang. Les colonnes partent ensuite, pour qu'il n'y ait
+  // qu'un seul endroit ou lire les photos d'un projet.
+  if (db.prepare('PRAGMA table_info(publications)').all().some((c) => c.name === 'photo')) {
+    db.exec(`
+      INSERT OR IGNORE INTO publication_photos (publication_id, rang, chemin, largeur, hauteur, cree_le)
+        SELECT id, 1, photo, coalesce(photo_l, 0), coalesce(photo_h, 0), coalesce(photo_le, cree_le)
+        FROM publications WHERE photo IS NOT NULL AND photo != '';
+    `);
+    for (const colonne of ['photo', 'photo_le', 'photo_l', 'photo_h']) {
+      db.exec(`ALTER TABLE publications DROP COLUMN ${colonne}`);
+    }
+  }
 
   // noms de STL envoyés avant le décodage UTF-8 de busboy : « cassÃ© » au lieu de « cassé ». Réparés au
   // démarrage ; un nom déjà correct ne bouge pas (relu en latin1, il ne forme pas de l'UTF-8 valide).

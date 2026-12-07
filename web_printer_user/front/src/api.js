@@ -16,6 +16,8 @@ const MESSAGES = {
   photo_invalide: 'Cette photo n\'est pas lisible : envoie un JPEG, un PNG ou un WebP.',
   photo_trop_grosse: 'Photo trop lourde (4 Mo maximum).',
   photo_attendue: 'Choisis une photo à envoyer.',
+  trop_de_photos: 'Trois photos au plus par projet : retires-en une d\'abord.',
+  photo_absente: 'Cette photo a déjà été retirée.',
   publication_inconnue: 'Ce projet n\'est plus publié.',
   fichier_trop_gros: 'Fichier trop gros.',
   piece_trop_grande: 'Une pièce est trop grande pour le plateau, bordures comprises : réduis sa taille.',

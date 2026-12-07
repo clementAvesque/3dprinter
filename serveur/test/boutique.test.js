@@ -731,7 +731,7 @@ test('galerie : l\'auteur publie un projet validé sous un pseudo, un autre clie
   await srv.app.locals.boutique.tacheHoraire(Date.now() + 3 * 365 * JOUR);
   assert.ok(fs.existsSync(disque), 'fichier d\'un projet publié gardé');
 
-  // ---- photo de la pièce imprimée : déposée par l'auteur, servie à tous, SANS ses métadonnées
+  // ---- photos de la pièce imprimée : déposées par l'auteur (3 au plus), servies à tous, SANS métadonnées
   const exif = Buffer.from('Exif\0\0GPSLatitude 44.8378 GPSLongitude -0.5792', 'latin1');
   const app1 = Buffer.concat([Buffer.from([0xff, 0xe1]), Buffer.alloc(2), exif]);
   app1.writeUInt16BE(exif.length + 2, 2);
@@ -744,31 +744,51 @@ test('galerie : l\'auteur publie un projet validé sous un pseudo, un autre clie
     return fd;
   };
 
+  const cheminPhoto = (rang) => path.join(srv.config.donnees, srv.db.prepare(
+    `SELECT ph.chemin FROM publication_photos ph JOIN publications pu ON pu.id = ph.publication_id
+     WHERE pu.uuid = ? AND ph.rang = ?`).get(projet.id, rang).chemin);
+
   assert.equal((await autre.req('POST', `/publications/${projet.id}/photo`, envoiPhoto(jpeg))).statut, 404,
     'on ne photographie pas le projet d\'un autre');
   const ajout = await auteur.req('POST', `/publications/${projet.id}/photo`, envoiPhoto(jpeg));
   assert.equal(ajout.statut, 201, JSON.stringify(ajout.json));
-  assert.deepEqual(ajout.json.photo_taille, [640, 480], 'dimensions lues dans l\'image');
-  assert.match(ajout.json.photo, new RegExp(`^/api/client/galerie/${projet.id}/photo\\?v=\\d+$`));
+  assert.deepEqual(ajout.json.photos.map((ph) => ph.rang), [1]);
+  assert.deepEqual(ajout.json.photos[0].taille, [640, 480], 'dimensions lues dans l\'image');
+  assert.match(ajout.json.photos[0].adresse, new RegExp(`^/api/client/galerie/${projet.id}/photo/1\\?v=\\d+$`));
+  assert.equal(ajout.json.photo, ajout.json.photos[0].adresse, 'la première est l\'image de partage du projet');
 
-  const servie = await fetch(base + ajout.json.photo);
+  const servie = await fetch(base + ajout.json.photos[0].adresse);
   assert.equal(servie.status, 200);
   assert.equal(servie.headers.get('content-type'), 'image/jpeg');
   const recue = Buffer.from(await servie.arrayBuffer());
   assert.ok(!recue.includes(Buffer.from('GPSLatitude')), 'les coordonnées GPS n\'arrivent jamais au visiteur');
   assert.ok(recue.includes(Buffer.from([0x12, 0x34])), 'l\'image, elle, est bien là');
-  const surDisque = path.join(srv.config.donnees, srv.db.prepare('SELECT photo FROM publications WHERE uuid = ?').get(projet.id).photo);
-  assert.ok(!fs.readFileSync(surDisque).includes(Buffer.from('Exif')), 'ni sur le disque');
-  assert.equal((await visiteur.req('GET', '/galerie')).json.find((x) => x.id === projet.id).photo, ajout.json.photo,
-    'la liste de la galerie annonce la photo');
+  assert.ok(!fs.readFileSync(cheminPhoto(1)).includes(Buffer.from('Exif')), 'ni sur le disque');
+  // adresse sans numéro : la première photo. C'est celle qui circule hors du site (og:image)
+  assert.equal((await fetch(`${base}/api/client/galerie/${projet.id}/photo`)).status, 200);
+  assert.deepEqual((await visiteur.req('GET', '/galerie')).json.find((x) => x.id === projet.id).photos,
+    ajout.json.photos, 'la liste de la galerie annonce la photo');
   assert.equal((await auteur.req('POST', `/publications/${projet.id}/photo`,
     envoiPhoto(Buffer.from('<svg onload=alert(1)></svg>'), 'piege.svg'))).json.erreur, 'photo_invalide');
 
-  // retirée par son auteur, puis remise
-  assert.equal((await auteur.req('DELETE', `/publications/${projet.id}/photo`)).statut, 200);
-  assert.ok(!fs.existsSync(surDisque), 'photo effacée du disque');
-  assert.equal((await visiteur.req('GET', `/galerie/${projet.id}/photo`)).statut, 404);
+  // trois photos au plus : la quatrième est refusée
   assert.equal((await auteur.req('POST', `/publications/${projet.id}/photo`, envoiPhoto(jpeg))).statut, 201);
+  const trois = await auteur.req('POST', `/publications/${projet.id}/photo`, envoiPhoto(jpeg));
+  assert.deepEqual(trois.json.photos.map((ph) => ph.rang), [1, 2, 3]);
+  assert.equal((await auteur.req('POST', `/publications/${projet.id}/photo`, envoiPhoto(jpeg))).json.erreur, 'trop_de_photos');
+
+  // une photo retirée ne déplace pas les autres : leurs adresses (donc le cache des navigateurs) ne bougent pas
+  const deuxieme = cheminPhoto(2);
+  assert.equal((await auteur.req('DELETE', `/publications/${projet.id}/photo/2`)).statut, 200);
+  assert.ok(!fs.existsSync(deuxieme), 'photo effacée du disque');
+  assert.equal((await visiteur.req('GET', `/galerie/${projet.id}/photo/2`)).statut, 404);
+  assert.equal((await auteur.req('DELETE', `/publications/${projet.id}/photo/2`)).json.erreur, 'photo_absente');
+  const restantes = (await visiteur.req('GET', `/galerie/${projet.id}`)).json.photos;
+  assert.deepEqual(restantes.map((ph) => ph.rang), [1, 3]);
+  assert.deepEqual(restantes.map((ph) => ph.adresse), [trois.json.photos[0].adresse, trois.json.photos[2].adresse]);
+  assert.equal((await auteur.req('POST', `/publications/${projet.id}/photo`, envoiPhoto(jpeg))).statut, 201,
+    'la place libérée se reprend');
+  const surDisque = [1, 2, 3].map(cheminPhoto);
 
   // retiré par son auteur : plus visible
   assert.equal((await auteur.req('GET', '/publications')).json[0].choisie, 2);
@@ -790,7 +810,8 @@ test('galerie : l\'auteur publie un projet validé sous un pseudo, un autre clie
   const relog = await new Client().req('POST', '/connexion', { email: 'auteur@test.local', motdepasse: 'un-mot-de-passe-solide' });
   assert.equal(relog.statut, 401);
   assert.ok(!fs.existsSync(disque), 'STL effacé du disque');
-  assert.ok(!fs.existsSync(surDisque), 'photo effacée elle aussi : c\'est une donnée personnelle');
+  assert.ok(surDisque.every((f) => !fs.existsSync(f)), 'photos effacées elles aussi : des données personnelles');
+  assert.equal(srv.db.prepare('SELECT count(*) n FROM publication_photos').get().n, 0);
   const c = srv.db.prepare('SELECT * FROM clients WHERE id = ?').get(auteurId);
   assert.equal(c.nom, 'Compte supprimé');
   assert.equal(c.actif, 0);

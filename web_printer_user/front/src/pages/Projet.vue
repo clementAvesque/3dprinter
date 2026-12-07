@@ -9,7 +9,6 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useGalerie } from '../stores/galerie.js';
 import { euros, grammes, duree, dimensions, enFrancais, nbPieces, plusGrande } from '../contenu/formats.js';
-import VisuelProjet from '../components/VisuelProjet.vue';
 
 const route = useRoute();
 const routeur = useRouter();
@@ -21,15 +20,16 @@ const absent = computed(() => galerie.absents.includes(route.params.id));
 // connus qu'une fois les données arrivées. Au premier affichage elles sont déjà là (le serveur les a
 // déposées dans la page) ; en navigation depuis une autre page du site, elles arrivent après.
 const charger = async () => {
-  montree.value = 1;
+  montree.value = 0;
   await galerie.chargerProjet(route.params.id).catch(() => {});
   routeur.appliquerEnTete?.();
 };
 
-// pièce montrée en 3D (1 = la première). Le visuel n'existe que si l'auteur a partagé ses fichiers :
-// sans eux le serveur ne sert aucune pièce, il n'y a rien à dessiner.
-const montree = ref(1);
-const nomMontree = computed(() => projet.value?.pieces.find((p) => p.n === montree.value)?.nom || '');
+// Photos de la pièce imprimée, déposées par son auteur (jusqu'à trois). Elles ont remplacé le modèle 3D
+// qui tenait cette place : un maillage gris qui tourne ne montre ni la couleur, ni les couches, ni la
+// taille de la pièce dans une main. La première est la grande ; les autres sont des vignettes à cliquer.
+const montree = ref(0);
+const grande = computed(() => projet.value?.photos?.[montree.value] || projet.value?.photos?.[0] || null);
 onMounted(charger);
 watch(() => route.params.id, charger);
 </script>
@@ -46,25 +46,21 @@ watch(() => route.params.id, charger);
       </p>
     </section>
 
-    <section v-if="projet.photo || projet.ajustable" class="visuel-piece">
-      <figure v-if="projet.photo" class="photo-piece">
-        <img :src="projet.photo" :alt="`${projet.titre}, pièce imprimée en 3D`"
-             :width="projet.photo_taille?.[0]" :height="projet.photo_taille?.[1]">
-        <figcaption class="discret">La pièce une fois imprimée, photographiée par {{ projet.auteur }}.</figcaption>
+    <section v-if="grande" class="visuel-piece">
+      <figure class="photo-piece">
+        <img :src="grande.adresse" :alt="`${projet.titre}, pièce imprimée en 3D`"
+             :width="grande.taille[0]" :height="grande.taille[1]">
+        <figcaption class="discret">
+          La pièce une fois imprimée, photographiée par {{ projet.auteur }}.
+        </figcaption>
       </figure>
-
-      <template v-if="projet.ajustable">
-        <VisuelProjet :projet="projet.id" :piece="montree" :nom="nomMontree" />
-        <div v-if="projet.pieces.length > 1" class="choix-piece" role="group" aria-label="pièce à regarder">
-          <button v-for="piece in projet.pieces" :key="piece.n" type="button"
-                  :class="{ actif: montree === piece.n }" @click="montree = piece.n">{{ piece.nom }}</button>
-        </div>
-        <p class="discret">
-          <template v-if="projet.photo">Et le modèle 3D, à faire tourner : c'est le fichier qui a servi à l'imprimer.</template>
-          <template v-else>Le modèle tel qu'il a été imprimé, à la taille choisie par son auteur. Aucune photo :
-            les pièces partent chez leurs clients.</template>
-        </p>
-      </template>
+      <div v-if="projet.photos.length > 1" class="choix-photo" role="group" aria-label="photos de la pièce">
+        <button v-for="(ph, i) in projet.photos" :key="ph.adresse" type="button"
+                :class="{ actif: i === montree }" :aria-pressed="i === montree" @click="montree = i">
+          <img :src="ph.adresse" :alt="`Photo ${i + 1} de ${projet.titre}`"
+               :width="ph.taille[0]" :height="ph.taille[1]" loading="lazy">
+        </button>
+      </div>
     </section>
 
     <section class="chiffres">
@@ -129,10 +125,12 @@ watch(() => route.params.id, charger);
 .photo-piece { margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .photo-piece img { width: 100%; height: auto; max-height: 70vh; object-fit: contain;
   border-radius: 16px; border: 1px solid var(--bord); background: var(--fond-vue); }
-.choix-piece { display: flex; flex-wrap: wrap; gap: 8px; }
-.choix-piece button {
-  border: 1px solid var(--bord); background: var(--fond-carte); color: var(--texte);
-  padding: 7px 12px; border-radius: 999px; font-size: 14px; cursor: pointer;
+/* vignettes : cliquer change la grande photo, sans quitter la page */
+.choix-photo { display: flex; flex-wrap: wrap; gap: 8px; }
+.choix-photo button {
+  border: 1px solid var(--bord); background: var(--fond-carte); padding: 0; cursor: pointer;
+  border-radius: 10px; overflow: hidden; line-height: 0;
 }
-.choix-piece button.actif { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.choix-photo button.actif { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.choix-photo img { width: 96px; height: 72px; object-fit: cover; display: block; }
 </style>
