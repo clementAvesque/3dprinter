@@ -875,10 +875,10 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
       .catch((e) => console.warn(`[galerie] photo ${relatif} : ${e.message}`));
   }
 
-  // ajoute une photo au premier rang libre (1 à 3) ; la 4e est refusée
-  rc.post('/publications/:id/photo', connecte, limiteEnvoi, (req, res) => {
-    const pu = publicationDuClient(req.params.id, req.client.id);
-    if (!pu) return res.status(404).json({ erreur: 'publication_inconnue' });
+  // Reçoit une photo et la range au premier rang libre (1 à 3) ; la 4e est refusée. Servie telle quelle
+  // au client (son projet) comme à l'admin (n'importe quel projet) : même nettoyage, même écriture, seuls
+  // la ligne du journal et le corps de la réponse changent.
+  function recevoirPhoto(req, res, pu, { cle, cible, corps }) {
     if (photosDuProjet(pu.id).length >= MAX_PHOTOS) {
       return res.status(409).json({ erreur: 'trop_de_photos', detail: `${MAX_PHOTOS} photos au plus par projet` });
     }
@@ -924,9 +924,9 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
         }
         db.prepare(`INSERT INTO publication_photos (publication_id, rang, chemin, largeur, hauteur, cree_le)
           VALUES (?, ?, ?, ?, ?, ?)`).run(pu.id, rang, relatif, propre.largeur, propre.hauteur, Date.now());
-        journal('client.galerie.photo', { req, cible: `${req.client.email} projet ${pu.uuid}`, resultat: 'ok',
+        journal(cle, { req, cible, resultat: 'ok',
           detail: `photo ${rang}, ${propre.largeur}x${propre.hauteur}, ${Math.round(propre.octets.length / 1024)} ko` });
-        terminer(201, projetPublic(db.prepare(`${PUBLICATION_VISIBLE} AND pu.id = ?`).get(pu.id)));
+        terminer(201, corps());
       });
     });
     bb.on('close', async () => {
@@ -935,18 +935,30 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
     });
     bb.on('error', () => terminer(400, { erreur: 'multipart_invalide' }));
     req.pipe(bb);
+  }
+
+  // retire la photo de rang n ; les autres gardent le leur (et donc leur adresse). Rend la ligne retirée,
+  // ou null si elle n'existait pas. Attendu : le disque est propre avant que la réponse ne parte.
+  async function retirerPhotoDe(pu, n) {
+    const ph = db.prepare('SELECT * FROM publication_photos WHERE publication_id = ? AND rang = ?').get(pu.id, n);
+    if (!ph) return null;
+    db.prepare('DELETE FROM publication_photos WHERE id = ?').run(ph.id);
+    await effacerPhoto(ph.chemin);
+    return ph;
+  }
+
+  rc.post('/publications/:id/photo', connecte, limiteEnvoi, (req, res) => {
+    const pu = publicationDuClient(req.params.id, req.client.id);
+    if (!pu) return res.status(404).json({ erreur: 'publication_inconnue' });
+    recevoirPhoto(req, res, pu, { cle: 'client.galerie.photo', cible: `${req.client.email} projet ${pu.uuid}`,
+      corps: () => projetPublic(db.prepare(`${PUBLICATION_VISIBLE} AND pu.id = ?`).get(pu.id)) });
   });
 
-  // retire une photo par son rang ; les autres gardent le leur (et donc leur adresse)
   rc.delete('/publications/:id/photo/:n', connecte, asynchrone(async (req, res) => {
     const pu = publicationDuClient(req.params.id, req.client.id);
     if (!pu) return res.status(404).json({ erreur: 'publication_inconnue' });
-    const ph = db.prepare('SELECT * FROM publication_photos WHERE publication_id = ? AND rang = ?')
-      .get(pu.id, Number(req.params.n));
+    const ph = await retirerPhotoDe(pu, Number(req.params.n));
     if (!ph) return res.status(404).json({ erreur: 'photo_absente' });
-    db.prepare('DELETE FROM publication_photos WHERE id = ?').run(ph.id);
-    // attendu : la réponse ne part pas avant que la photo ait quitté le disque
-    await effacerPhoto(ph.chemin);
     journal('client.galerie.photo', { req, cible: `${req.client.email} projet ${pu.uuid}`, resultat: 'ok',
       detail: `photo ${ph.rang} retirée` });
     res.json({ ok: true });
@@ -959,18 +971,19 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
     message: { erreur: 'trop_de_requetes' } });
   // sans rang : la première photo du projet. C'est l'adresse qui circule hors du site (image de partage),
   // elle ne doit pas se casser quand l'auteur retire la photo 1 et en garde deux autres.
-  function envoyerPhoto(req, res, rang) {
-    const pu = publicationVisible(String(req.params.id));
-    if (!pu) return res.status(404).json({ erreur: 'photo_absente' });
-    const photos = photosDuProjet(pu.id);
-    const ph = rang === null ? photos[0] : photos.find((x) => x.rang === rang);
+  function servirPhoto(res, ph, cache) {
     if (!ph) return res.status(404).json({ erreur: 'photo_absente' });
     const chemin = path.join(config.donnees, ph.chemin);
     if (!fs.existsSync(chemin)) return res.status(404).json({ erreur: 'photo_absente' });
     res.set({ 'Content-Type': TYPES_PHOTO[path.extname(ph.chemin)] || 'application/octet-stream',
-      'Content-Disposition': 'inline', 'X-Content-Type-Options': 'nosniff',
-      'Cache-Control': 'public, max-age=86400' });
+      'Content-Disposition': 'inline', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': cache });
     fs.createReadStream(chemin).on('error', () => res.destroy()).pipe(res);
+  }
+  function envoyerPhoto(req, res, rang) {
+    const pu = publicationVisible(String(req.params.id));
+    if (!pu) return res.status(404).json({ erreur: 'photo_absente' });
+    const photos = photosDuProjet(pu.id);
+    servirPhoto(res, rang === null ? photos[0] : photos.find((x) => x.rang === rang), 'public, max-age=86400');
   }
   rc.get('/galerie/:id/photo', limitePhotos, (req, res) => envoyerPhoto(req, res, null));
   rc.get('/galerie/:id/photo/:n', limitePhotos, (req, res) => envoyerPhoto(req, res, Number(req.params.n)));
@@ -1196,6 +1209,65 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
       if (r) envoyerTrajets(res, r.d.id, 'bin');
     });
   }
+
+  // ------------------------------------------------ galerie du site (modération)
+  // Les projets sont publiés par les clients, signés de leur pseudo, et c'est leur auteur qui y dépose ses
+  // photos. Deux leviers ici, pour les projets qui ne sont pas les miens : déposer une photo à la place
+  // d'un client qui n'en a pas mise (la page d'un projet sans photo n'a plus rien à montrer), en retirer
+  // une qui n'a rien à faire là, et retirer le projet entier. Rien n'est effacé chez le client : un projet
+  // retiré se remet d'un clic, et ses pièces, son devis et sa commande ne bougent pas.
+  const publicationParUuid = (uuid) => (uuidValide(String(uuid))
+    ? db.prepare('SELECT * FROM publications WHERE uuid = ?').get(String(uuid)) : null);
+
+  function publicationAdmin(id) {
+    const pu = db.prepare(`SELECT pu.*, c.pseudo, c.email, d.uuid devis_uuid FROM publications pu
+      JOIN clients c ON c.id = pu.client_id JOIN devis d ON d.id = pu.devis_id WHERE pu.id = ?`).get(id);
+    if (!pu) return null;
+    return { id: pu.uuid, titre: pu.titre, auteur: pu.pseudo, email: pu.email, devis_ref: ref(pu.devis_uuid),
+      cree_le: pu.cree_le, retiree_le: pu.retiree_le, choisie: pu.choisie,
+      adresse_publique: `${B.urlSite.replace(/\/+$/, '')}/galerie/${pu.uuid}`,
+      // visible ≠ non retirée : le devis doit être prêt, le compte actif, la commande non remboursée
+      visible: !!db.prepare(`${PUBLICATION_VISIBLE} AND pu.id = ?`).get(pu.id),
+      photos: photosDuProjet(pu.id).map((ph) => ({ rang: ph.rang, taille: [ph.largeur, ph.hauteur],
+        // servie par l'API admin (et non par l'adresse publique) : un projet retiré se regarde quand même
+        adresse: `/boutique/publications/${pu.uuid}/photo/${ph.rang}?v=${ph.cree_le}` })) };
+  }
+
+  ra.get('/publications', (req, res) => res.json(
+    db.prepare('SELECT id FROM publications ORDER BY cree_le DESC').all().map((p) => publicationAdmin(p.id))));
+
+  ra.get('/publications/:id/photo/:n', (req, res) => {
+    const pu = publicationParUuid(req.params.id);
+    if (!pu) return res.status(404).json({ erreur: 'publication_inconnue' });
+    servirPhoto(res, photosDuProjet(pu.id).find((x) => x.rang === Number(req.params.n)), 'private, max-age=60');
+  });
+
+  ra.post('/publications/:id/photo', (req, res) => {
+    const pu = publicationParUuid(req.params.id);
+    if (!pu) return res.status(404).json({ erreur: 'publication_inconnue' });
+    recevoirPhoto(req, res, pu, { cle: 'boutique.galerie.photo', cible: `projet ${pu.uuid}`,
+      corps: () => publicationAdmin(pu.id) });
+  });
+
+  ra.delete('/publications/:id/photo/:n', asynchrone(async (req, res) => {
+    const pu = publicationParUuid(req.params.id);
+    if (!pu) return res.status(404).json({ erreur: 'publication_inconnue' });
+    const ph = await retirerPhotoDe(pu, Number(req.params.n));
+    if (!ph) return res.status(404).json({ erreur: 'photo_absente' });
+    journal('boutique.galerie.photo', { req, cible: `projet ${pu.uuid}`, resultat: 'ok', detail: `photo ${ph.rang} retirée` });
+    res.json(publicationAdmin(pu.id));
+  }));
+
+  // retirer le projet de la galerie, ou l'y remettre. Le client garde la main : il peut le republier.
+  ra.post('/publications/:id/retrait', (req, res) => {
+    const pu = publicationParUuid(req.params.id);
+    if (!pu) return res.status(404).json({ erreur: 'publication_inconnue' });
+    const retire = req.body?.retire !== false;
+    db.prepare('UPDATE publications SET retiree_le = ? WHERE id = ?').run(retire ? Date.now() : null, pu.id);
+    journal('boutique.galerie.retrait', { req, cible: `projet ${pu.uuid}`, resultat: 'ok',
+      detail: retire ? 'retiré de la galerie' : 'remis dans la galerie' });
+    res.json(publicationAdmin(pu.id));
+  });
 
   ra.get('/clients', (req, res) => {
     res.json(db.prepare(`SELECT cl.id, cl.email, cl.nom, cl.email_verifie, cl.actif, cl.cree_le,

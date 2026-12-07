@@ -788,6 +788,30 @@ test('galerie : l\'auteur publie un projet validé sous un pseudo, un autre clie
   assert.deepEqual(restantes.map((ph) => ph.adresse), [trois.json.photos[0].adresse, trois.json.photos[2].adresse]);
   assert.equal((await auteur.req('POST', `/publications/${projet.id}/photo`, envoiPhoto(jpeg))).statut, 201,
     'la place libérée se reprend');
+
+  // ---- modération : l'admin dépose une photo sur le projet d'un client, en retire une, retire le projet
+  const vueAdmin = async () => (await admin.req('GET', '/boutique/publications')).json.find((x) => x.id === projet.id);
+  const vu = await vueAdmin();
+  assert.equal(vu.auteur, projet.auteur);
+  assert.deepEqual(vu.photos.map((ph) => ph.rang), [1, 2, 3]);
+  assert.ok(vu.visible && !vu.retiree_le);
+  assert.match(vu.adresse_publique, new RegExp(`/galerie/${projet.id}$`));
+  assert.equal((await new Client('/api/v1').req('GET', '/boutique/publications')).statut, 401, 'panneau fermé aux visiteurs');
+
+  assert.deepEqual((await admin.req('DELETE', `/boutique/publications/${projet.id}/photo/3`)).json.photos.map((ph) => ph.rang), [1, 2],
+    'une photo qui n\'a rien à faire là s\'enlève sans toucher au projet');
+  const parAdmin = await admin.req('POST', `/boutique/publications/${projet.id}/photo`, envoiPhoto(jpeg));
+  assert.equal(parAdmin.statut, 201, JSON.stringify(parAdmin.json));
+  assert.deepEqual(parAdmin.json.photos.map((ph) => ph.rang), [1, 2, 3], 'et l\'admin en dépose une à la place du client');
+
+  // projet retiré par l'admin : il sort du site, mais se regarde encore depuis le panneau
+  assert.equal((await admin.req('POST', `/boutique/publications/${projet.id}/retrait`, { retire: true })).json.visible, false);
+  assert.ok(!(await visiteur.req('GET', '/galerie')).json.some((x) => x.id === projet.id));
+  assert.equal((await visiteur.req('GET', `/galerie/${projet.id}/photo/1`)).statut, 404);
+  assert.equal((await admin.req('GET', `/boutique/publications/${projet.id}/photo/1`)).statut, 200);
+  const remis = await admin.req('POST', `/boutique/publications/${projet.id}/retrait`, { retire: false });
+  assert.equal(remis.json.visible, true, 'remis en ligne : rien n\'a été effacé');
+
   const surDisque = [1, 2, 3].map(cheminPhoto);
 
   // retiré par son auteur : plus visible
