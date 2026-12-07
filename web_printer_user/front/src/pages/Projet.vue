@@ -21,6 +21,7 @@ const absent = computed(() => galerie.absents.includes(route.params.id));
 // déposées dans la page) ; en navigation depuis une autre page du site, elles arrivent après.
 const charger = async () => {
   montree.value = 0;
+  vueN.value = 1;
   await galerie.chargerProjet(route.params.id).catch(() => {});
   routeur.appliquerEnTete?.();
 };
@@ -30,6 +31,13 @@ const charger = async () => {
 // taille de la pièce dans une main. La première est la grande ; les autres sont des vignettes à cliquer.
 const montree = ref(0);
 const grande = computed(() => projet.value?.photos?.[montree.value] || projet.value?.photos?.[0] || null);
+
+// Faute de photo : la vue de la pièce, dessinée par le serveur à partir du fichier d'impression d'origine
+// (serveur/src/vue-stl.js). Ce n'est pas le maillage allégé des vignettes — celui-là, affiché en grand,
+// montre ses facettes. Une pièce par vue : le projet peut en compter plusieurs.
+const vueN = ref(1);
+const piecesVues = computed(() => projet.value?.pieces.filter((p) => p.vue) || []);
+const vueMontree = computed(() => piecesVues.value.find((p) => p.n === vueN.value) || piecesVues.value[0] || null);
 onMounted(charger);
 watch(() => route.params.id, charger);
 </script>
@@ -60,6 +68,22 @@ watch(() => route.params.id, charger);
           <img :src="ph.adresse" :alt="`Photo ${i + 1} de ${projet.titre}`"
                :width="ph.taille[0]" :height="ph.taille[1]" loading="lazy">
         </button>
+      </div>
+    </section>
+
+    <section v-else-if="vueMontree" class="visuel-piece">
+      <figure class="photo-piece">
+        <img :src="vueMontree.vue" :alt="`${vueMontree.nom}, pièce du projet ${projet.titre}`"
+             :width="projet.vue_taille?.[0]" :height="projet.vue_taille?.[1]">
+        <figcaption class="discret">
+          Vue dessinée à partir du fichier qui a servi à l'imprimer, à sa forme exacte.
+          {{ projet.auteur }} n'a pas encore déposé de photo de la pièce réelle.
+        </figcaption>
+      </figure>
+      <div v-if="piecesVues.length > 1" class="choix-piece" role="group" aria-label="pièce à regarder">
+        <button v-for="p in piecesVues" :key="p.n" type="button"
+                :class="{ actif: vueMontree.n === p.n }" :aria-pressed="vueMontree.n === p.n"
+                @click="vueN = p.n">{{ p.nom }}</button>
       </div>
     </section>
 
@@ -125,6 +149,14 @@ watch(() => route.params.id, charger);
 .photo-piece { margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .photo-piece img { width: 100%; height: auto; max-height: 70vh; object-fit: contain;
   border-radius: 16px; border: 1px solid var(--bord); background: var(--fond-vue); }
+/* une pièce par bouton, quand le projet en compte plusieurs : cliquer change la vue montrée */
+.choix-piece { display: flex; flex-wrap: wrap; gap: 8px; }
+.choix-piece button {
+  border: 1px solid var(--bord); background: var(--fond-carte); color: var(--texte);
+  padding: 7px 12px; border-radius: 999px; font-size: 14px; cursor: pointer;
+}
+.choix-piece button.actif { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
 /* vignettes : cliquer change la grande photo, sans quitter la page */
 .choix-photo { display: flex; flex-wrap: wrap; gap: 8px; }
 .choix-photo button {

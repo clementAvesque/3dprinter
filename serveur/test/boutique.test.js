@@ -682,7 +682,8 @@ test('galerie : l\'auteur publie un projet validé sous un pseudo, un autre clie
   const visiteur = new Client();
   const g = await visiteur.req('GET', '/galerie');
   const projet = g.json.find((x) => x.id === pub.json.id);
-  assert.deepEqual(projet.pieces, [{ n: 1, nom: 'support-velo', quantite: 3, echelle: 1, dims_mm: [15, 15, 15] }]);
+  assert.deepEqual(projet.pieces, [{ n: 1, nom: 'support-velo', quantite: 3, echelle: 1, dims_mm: [15, 15, 15],
+    vue: `/api/client/galerie/${projet.id}/pieces/1/vue` }]);
   assert.equal(projet.ajustable, true);
   assert.doesNotMatch(JSON.stringify(g.json), /auteur@test|Clément|fichier_id|stl\//);
   assert.equal((await visiteur.req('GET', `/galerie/${projet.id}/trajets`)).statut, 200);
@@ -730,6 +731,24 @@ test('galerie : l\'auteur publie un projet validé sous un pseudo, un autre clie
   // un projet publié n'expire pas avec la tâche horaire
   await srv.app.locals.boutique.tacheHoraire(Date.now() + 3 * 365 * JOUR);
   assert.ok(fs.existsSync(disque), 'fichier d\'un projet publié gardé');
+
+  // ---- vue de la pièce : dessinée par le serveur à partir du STL d'origine, gardée sur le volume
+  const projetVu = (await visiteur.req('GET', `/galerie/${projet.id}`)).json;
+  assert.equal(projetVu.vue, `/api/client/galerie/${projet.id}/pieces/1/vue`);
+  assert.deepEqual(projetVu.pieces.map((p) => p.vue), projetVu.pieces.map((p) => `/api/client/galerie/${projet.id}/pieces/${p.n}/vue`));
+  const vue = await visiteur.req('GET', `/galerie/${projet.id}/pieces/1/vue`);
+  assert.equal(vue.statut, 200);
+  assert.equal(vue.res.headers.get('content-type'), 'image/png');
+  const image = Buffer.from(await vue.res.arrayBuffer());
+  assert.equal(image.toString('latin1', 1, 4), 'PNG', 'c\'est bien une image');
+  assert.ok(image.length > 1000, `image non vide (${image.length} octets)`);
+  const dossierVues = path.join(srv.config.donnees, 'vues');
+  assert.equal(fs.readdirSync(dossierVues).filter((f) => f.endsWith('.png')).length, 1, 'gardée sur le volume, une fois');
+  // deuxième visiteur : l'image vient du volume, elle n'est pas redessinée
+  assert.equal((await visiteur.req('GET', `/galerie/${projet.id}/pieces/1/vue`)).statut, 200);
+  assert.equal(fs.readdirSync(dossierVues).filter((f) => f.endsWith('.png')).length, 1);
+  assert.equal((await visiteur.req('GET', `/galerie/${projet.id}/pieces/9/vue`)).statut, 404, 'pièce qui n\'existe pas');
+  assert.equal((await visiteur.req('GET', '/galerie/pas-un-uuid/pieces/1/vue')).statut, 404);
 
   // ---- photos de la pièce imprimée : déposées par l'auteur (3 au plus), servies à tous, SANS métadonnées
   const exif = Buffer.from('Exif\0\0GPSLatitude 44.8378 GPSLongitude -0.5792', 'latin1');

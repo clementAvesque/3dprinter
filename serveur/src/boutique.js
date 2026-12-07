@@ -19,6 +19,7 @@ const S = require('./securite');
 const { analyserStl, tientSur, StlInvalide } = require('./stl');
 const { nettoyerPhoto, PhotoInvalide, MAX_OCTETS: PHOTO_MAX_OCTETS } = require('./photo');
 const { reduirePourApercu } = require('./apercu-maillage');
+const { rendreVueStl, LARGEUR: VUE_L, HAUTEUR: VUE_H } = require('./vue-stl');
 const { ErreurPaiement } = require('./paiements');
 const { creerDecoupeur } = require('./orca');
 const { creerPlaques } = require('./plaques');
@@ -251,8 +252,9 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
     if (!f.chemin) return;
     const absolu = path.join(config.donnees, f.chemin);
     if (absolu.startsWith(path.join(config.donnees, 'stl') + path.sep)) fs.rmSync(absolu, { force: true });
-    // le maillage d'aperçu tiré de ce fichier n'a plus d'objet (il sera recalculé si le fichier revient)
+    // le maillage d'aperçu et la vue tirés de ce fichier n'ont plus d'objet (recalculés s'il revient)
     fs.rmSync(path.join(config.donnees, 'apercus', `${f.id}.stl.gz`), { force: true });
+    fs.rmSync(path.join(config.donnees, 'vues', `${f.id}.png`), { force: true });
   }
 
   // fichier effacé : la ligne reste si un devis y fait référence (historique), sans le contenu
@@ -712,10 +714,23 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
       // la première sert d'image de partage (og:image) et de vignette dans la liste de la galerie
       photo: photos[0]?.adresse || null,
       photo_taille: photos[0]?.taille || null,
+      // vue de la première pièce : ce qu'on montre quand l'auteur n'a pas (encore) mis de photo
+      vue: pieces[0]?.chemin ? `/api/client/galerie/${pu.uuid}/pieces/1/vue` : null,
+      vue_taille: [VUE_L, VUE_H],
       pieces: pieces.map((p, i) => ({ n: i + 1, nom: p.nom_origine.replace(/\.stl$/i, ''), quantite: p.quantite, echelle: p.echelle,
+        vue: p.chemin ? `/api/client/galerie/${pu.uuid}/pieces/${i + 1}/vue` : null,
         dims_mm: [p.dim_x_mm, p.dim_y_mm, p.dim_z_mm].map((v) => Math.round(v * p.echelle * 10) / 10) })) };
   }
   const publicationVisible = (uuid) => (uuidValide(uuid) ? db.prepare(`${PUBLICATION_VISIBLE} AND pu.uuid = ?`).get(uuid) : null);
+
+  // pièce n (à partir de 1) d'un projet publié -> ligne devis_pieces + fichier, ou null. Sert à dessiner
+  // la vue : une image n'est pas le fichier, elle ne demande donc pas que l'auteur ait partagé ses STL.
+  function pieceVisible(uuid, n) {
+    const pu = publicationVisible(uuid);
+    if (!pu || !Number.isInteger(n) || n < 1) return null;
+    const p = piecesDuProjet(pu.devis_id)[n - 1];
+    return p && p.chemin ? { pu, p } : null;
+  }
 
   // pièce n (à partir de 1) d'un projet ouvrable dans l'atelier -> ligne devis_pieces + fichier, ou null
   function pieceDuProjet(uuid, n) {
@@ -987,6 +1002,53 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
   }
   rc.get('/galerie/:id/photo', limitePhotos, (req, res) => envoyerPhoto(req, res, null));
   rc.get('/galerie/:id/photo/:n', limitePhotos, (req, res) => envoyerPhoto(req, res, Number(req.params.n)));
+
+  // ------------------------------------------------ vue d'une pièce, dessinée par le serveur
+  // Le modèle 3D a quitté la page d'un projet : à sa place, les photos de l'auteur. Mais tant qu'il n'en a
+  // pas déposé, la page n'a rien à montrer. Elle montre alors cette vue, dessinée à partir du STL D'ORIGINE
+  // (src/vue-stl.js) — pas du maillage allégé des vignettes, qui est bon pour 230 px et hideux en grand.
+  //
+  // Calculée une fois puis gardée sur le volume, rangée par fichier : deux projets qui reprennent la même
+  // pièce partagent la même image, et elle survit au redémarrage. Le visiteur ne télécharge que le PNG.
+  const dossierVues = path.join(config.donnees, 'vues');
+  const vuesEnCours = new Map();          // fichier_id -> Promise : deux visiteurs ne la dessinent pas deux fois
+
+  function vueDeLaPiece(fichierId, chemin) {
+    const cible = path.join(dossierVues, `${fichierId}.png`);
+    if (fs.existsSync(cible)) return Promise.resolve(cible);
+    if (!vuesEnCours.has(fichierId)) {
+      vuesEnCours.set(fichierId, (async () => {
+        const brut = await gunzip(await fs.promises.readFile(path.join(config.donnees, chemin)));
+        const png = rendreVueStl(brut);
+        await fs.promises.mkdir(dossierVues, { recursive: true });
+        // écriture puis renommage : un autre visiteur ne peut jamais lire une image à moitié écrite
+        const tmp = `${cible}.${process.pid}.tmp`;
+        await fs.promises.writeFile(tmp, png);
+        await fs.promises.rename(tmp, cible);
+        return cible;
+      })().finally(() => vuesEnCours.delete(fichierId)));
+    }
+    return vuesEnCours.get(fichierId);
+  }
+
+  // Compteur à part du STL : la page d'un projet en charge une, la liste de la galerie une par projet.
+  const limiteVues = rateLimit({ windowMs: 3600e3, limit: 1000, standardHeaders: 'draft-7', legacyHeaders: false,
+    message: { erreur: 'trop_de_requetes' } });
+  rc.get('/galerie/:id/pieces/:n/vue', limiteVues, asynchrone(async (req, res) => {
+    const r = pieceVisible(String(req.params.id), Number(req.params.n));
+    if (!r) return res.status(404).json({ erreur: 'projet_inconnu' });
+    let cible;
+    try {
+      cible = await vueDeLaPiece(r.p.fichier_id, r.p.chemin);
+    } catch (e) {
+      // fichier illisible : la page se passe d'image plutôt que de montrer une erreur
+      console.warn(`[galerie] vue du fichier ${r.p.fichier_id} : ${e.message}`);
+      return res.status(404).json({ erreur: 'vue_absente' });
+    }
+    res.set({ 'Content-Type': 'image/png', 'Content-Disposition': 'inline',
+      'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'public, max-age=86400' });
+    fs.createReadStream(cible).on('error', () => res.destroy()).pipe(res);
+  }));
 
   rc.delete('/publications/:id', connecte, (req, res) => {
     const n = db.prepare('UPDATE publications SET retiree_le = ? WHERE uuid = ? AND client_id = ? AND retiree_le IS NULL')
