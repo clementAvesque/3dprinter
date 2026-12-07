@@ -750,6 +750,16 @@ test('galerie : l\'auteur publie un projet validé sous un pseudo, un autre clie
   assert.equal((await visiteur.req('GET', `/galerie/${projet.id}/pieces/9/vue`)).statut, 404, 'pièce qui n\'existe pas');
   assert.equal((await visiteur.req('GET', '/galerie/pas-un-uuid/pieces/1/vue')).statut, 404);
 
+  // la même vue sur fond opaque, au format des réseaux : l'aperçu du projet quand il est partagé
+  assert.equal(projetVu.vue_partage, `/api/client/galerie/${projet.id}/vue-partage`);
+  assert.deepEqual(projetVu.vue_partage_taille, [1200, 630]);
+  const partage = await visiteur.req('GET', `/galerie/${projet.id}/vue-partage`);
+  assert.equal(partage.statut, 200);
+  assert.equal(partage.res.headers.get('content-type'), 'image/png');
+  assert.ok(Buffer.from(await partage.res.arrayBuffer()).length > 1000);
+  assert.equal(fs.readdirSync(dossierVues).filter((f) => f.endsWith('.png')).length, 2,
+    'gardée à côté de l\'autre, pas à sa place');
+
   // ---- photos de la pièce imprimée : déposées par l'auteur (3 au plus), servies à tous, SANS métadonnées
   const exif = Buffer.from('Exif\0\0GPSLatitude 44.8378 GPSLongitude -0.5792', 'latin1');
   const app1 = Buffer.concat([Buffer.from([0xff, 0xe1]), Buffer.alloc(2), exif]);

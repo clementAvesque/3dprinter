@@ -123,6 +123,10 @@ export function enTete(route, galerie = useGalerie()) {
       // la photo de la pièce, quand son auteur en a déposé une : c'est elle qu'on montre en partage,
       // pas l'image générique du site
       if (p.photo) image = { adresse: SITE + p.photo, largeur: p.photo_taille?.[0], hauteur: p.photo_taille?.[1], texte: p.titre };
+      // sans photo : la vue dessinée par le serveur, dans sa version fond opaque (les réseaux aplatissent
+      // la transparence sur du blanc, où une pièce claire ne se verrait plus)
+      else if (p.vue_partage) image = { adresse: SITE + p.vue_partage, largeur: p.vue_partage_taille?.[0],
+        hauteur: p.vue_partage_taille?.[1], texte: p.titre };
       description = `${p.titre} : ${nbPieces(p)} pièce${nbPieces(p) > 1 ? 's' : ''} en PLA, `
         + `${grammes(p.poids_g)} g, ${duree(p.duree_s)} d'impression, ${euros(p.prix_matiere_cts)} de matière. `
         + `Projet publié par ${p.auteur}.`;

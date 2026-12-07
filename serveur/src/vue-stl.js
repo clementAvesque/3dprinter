@@ -14,7 +14,10 @@
 // GPU, ni dépendance — ce fichier marche partout où le serveur tourne.
 //
 // Le fond reste transparent : la page est claire ou sombre selon le réglage du visiteur, et une image
-// sans fond s'y pose sans cadre gris au milieu de l'écran.
+// sans fond s'y pose sans cadre gris au milieu de l'écran. Sauf pour l'image de partage (PARTAGE, plus
+// bas) : les réseaux sociaux aplatissent la transparence sur du blanc, où une pièce claire disparaît.
+// Celle-là est donc dessinée sur le fond sombre du site, à leur format, avec le même bandeau bleu que
+// l'image d'accueil (public/og.png) — les deux cartes se ressemblent, c'est le même site.
 
 const zlib = require('node:zlib');
 const { lire, StlInvalide } = require('./stl');
@@ -38,7 +41,7 @@ function normaliser(v) {
  * Dessine un STL (binaire ou texte, décompressé) et rend un PNG RGBA.
  * Lève StlInvalide si le fichier n'est pas lisible ou si la pièce est plate au point de n'avoir aucune surface.
  */
-function rendreVueStl(stl, { largeur = LARGEUR, hauteur = HAUTEUR, sur = SUR } = {}) {
+function rendreVueStl(stl, { largeur = LARGEUR, hauteur = HAUTEUR, sur = SUR, marge = MARGE, fond = null, bande = null } = {}) {
   const { n, sommet } = lire(stl);
   const L = largeur * sur;
   const H = hauteur * sur;
@@ -75,12 +78,17 @@ function rendreVueStl(stl, { largeur = LARGEUR, hauteur = HAUTEUR, sur = SUR } =
   const dx = maxX - minX;
   const dy = maxY - minY;
   if (!(dx > 0) && !(dy > 0)) throw new StlInvalide('pièce sans surface visible');
-  const echelle = Math.min(dx > 0 ? (L * MARGE) / dx : Infinity, dy > 0 ? (H * MARGE) / dy : Infinity);
+  const echelle = Math.min(dx > 0 ? (L * marge) / dx : Infinity, dy > 0 ? (H * marge) / dy : Infinity);
   const cx = (minX + maxX) / 2;
   const cy = (minY + maxY) / 2;
 
   // --- remplissage des triangles, du plus proche au plus loin selon le tampon de profondeur ---
   const couleur = new Uint8ClampedArray(L * H * 4);            // RGBA, 0 partout = transparent
+  if (fond) {
+    for (let i = 0; i < L * H; i++) {
+      couleur[i * 4] = fond[0]; couleur[i * 4 + 1] = fond[1]; couleur[i * 4 + 2] = fond[2]; couleur[i * 4 + 3] = 255;
+    }
+  }
   const prof = new Float32Array(L * H).fill(-Infinity);
   const lum = normaliser(LUMIERE);
 
@@ -148,8 +156,22 @@ function rendreVueStl(stl, { largeur = LARGEUR, hauteur = HAUTEUR, sur = SUR } =
       sortie[q + 3] = sa / pixels;
     }
   }
+  // bandeau du haut, posé après la réduction pour qu'il garde son bord net
+  if (bande) {
+    for (let y = 0; y < Math.max(1, Math.round(hauteur / 100)); y++) {
+      for (let x = 0; x < largeur; x++) {
+        const q = (y * largeur + x) * 4;
+        sortie[q] = bande[0]; sortie[q + 1] = bande[1]; sortie[q + 2] = bande[2]; sortie[q + 3] = 255;
+      }
+    }
+  }
   return encoderPng(sortie, largeur, hauteur);
 }
+
+// Image de partage d'un projet : format des réseaux sociaux (1,91:1), fond du site, bandeau bleu.
+// la pièce y respire plus que sur la page : une carte sociale est petite, et son cadre est visible
+const PARTAGE = { largeur: 1200, hauteur: 630, marge: 0.82, fond: [15, 17, 21], bande: [59, 130, 246] };
+const rendreVuePartage = (stl) => rendreVueStl(stl, PARTAGE);
 
 // ------------------------------------------------------------------ PNG
 
@@ -209,4 +231,4 @@ function encoderPng(rgba, largeur, hauteur) {
   ]);
 }
 
-module.exports = { rendreVueStl, LARGEUR, HAUTEUR };
+module.exports = { rendreVueStl, rendreVuePartage, LARGEUR, HAUTEUR, PARTAGE };

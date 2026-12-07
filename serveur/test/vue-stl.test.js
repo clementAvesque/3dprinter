@@ -8,7 +8,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const zlib = require('node:zlib');
-const { rendreVueStl, LARGEUR, HAUTEUR } = require('../src/vue-stl');
+const { rendreVueStl, rendreVuePartage, LARGEUR, HAUTEUR, PARTAGE } = require('../src/vue-stl');
 const { StlInvalide } = require('../src/stl');
 
 // pavé binaire de x * y * z mm (12 triangles), posé en 0
@@ -116,6 +116,22 @@ test('vue : une pièce plate garde son épaisseur de zéro sans faire planter le
 test('vue : un fichier qui n\'est pas un STL est refusé, pas dessiné', () => {
   assert.throws(() => rendreVueStl(Buffer.alloc(200)), StlInvalide);
   assert.throws(() => rendreVueStl(Buffer.from('ceci n\'est pas un STL')), StlInvalide);
+});
+
+test('vue de partage : rien de transparent, le format des réseaux, le bandeau du site', () => {
+  const img = lirePng(rendreVuePartage(pave(40, 40, 40)));
+  assert.equal(img.largeur, PARTAGE.largeur);
+  assert.equal(img.hauteur, PARTAGE.hauteur, '1,91:1 : le format que les réseaux découpent le moins');
+
+  // les réseaux aplatissent la transparence sur du blanc, où une pièce claire disparaîtrait : il ne doit
+  // pas rester un seul pixel transparent dans cette image-là
+  for (let y = 0; y < img.hauteur; y += 7) {
+    for (let x = 0; x < img.largeur; x += 7) {
+      assert.equal(img.pixel(x, y)[3], 255, `pixel (${x}, ${y}) opaque`);
+    }
+  }
+  assert.deepEqual(img.pixel(600, 2).slice(0, 3), PARTAGE.bande, 'bandeau en haut, comme l\'image d\'accueil');
+  assert.deepEqual(img.pixel(3, Math.round(PARTAGE.hauteur / 2)).slice(0, 3), PARTAGE.fond, 'la pièce ne touche pas le bord');
 });
 
 test('vue : deux rendus du même fichier donnent exactement la même image (cache sûr)', () => {
