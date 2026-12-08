@@ -1144,14 +1144,18 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
 
   ra.get('/resume', (req, res) => {
     const compte = (sql, ...a) => db.prepare(sql).get(...a).n;
-    const parStatut = Object.fromEntries(db.prepare('SELECT statut, count(*) n FROM commandes GROUP BY statut').all().map((r) => [r.statut, r.n]));
+    // les essais (commandes d'avant le paiement réel) sont rangés : comptés à part, jamais mélangés
+    const parStatut = Object.fromEntries(db.prepare('SELECT statut, count(*) n FROM commandes WHERE essai = 0 GROUP BY statut')
+      .all().map((r) => [r.statut, r.n]));
     const now = Date.now();
     res.json({
       commandes: parStatut,
       a_valider: parStatut.payee || 0,
-      en_retard_objectif: compte(`SELECT count(*) n FROM commandes WHERE statut IN ('validee', 'dans_un_lot', 'suspendue') AND valide_le < ?`,
-        now - B.objectifEnvoiJours * JOUR),
-      lots: Object.fromEntries(db.prepare('SELECT statut, count(*) n FROM lots GROUP BY statut').all().map((r) => [r.statut, r.n])),
+      en_retard_objectif: compte(`SELECT count(*) n FROM commandes WHERE essai = 0
+        AND statut IN ('validee', 'dans_un_lot', 'suspendue') AND valide_le < ?`, now - B.objectifEnvoiJours * JOUR),
+      essais: compte('SELECT count(*) n FROM commandes WHERE essai = 1'),
+      lots: Object.fromEntries(db.prepare('SELECT statut, count(*) n FROM lots WHERE essai = 0 GROUP BY statut')
+        .all().map((r) => [r.statut, r.n])),
       devis_en_attente: compte("SELECT count(*) n FROM devis WHERE statut IN ('attente', 'decoupe')"),
       clients: compte('SELECT count(*) n FROM clients'),
       stl: db.prepare("SELECT count(*) n, coalesce(sum(taille_octets), 0) octets FROM fichiers_stl WHERE chemin != ''").get(),
@@ -1163,7 +1167,10 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
 
   ra.get('/commandes', (req, res) => {
     const statuts = String(req.query.statut || '').split(',').filter(Boolean);
-    const filtre = statuts.length ? `WHERE c.statut IN (${statuts.map(() => '?').join(',')})` : '';
+    // ?essai=1 pour revoir les commandes d'avant le paiement réel : elles sont rangées, pas effacées
+    const ou = [`c.essai = ${req.query.essai === '1' ? 1 : 0}`];
+    if (statuts.length) ou.push(`c.statut IN (${statuts.map(() => '?').join(',')})`);
+    const filtre = `WHERE ${ou.join(' AND ')}`;
     res.json(db.prepare(`SELECT c.*, cl.email client_email, cl.nom client_nom,
         (SELECT coalesce(sum(quantite), 0) FROM devis_pieces WHERE devis_id IN (SELECT devis_id FROM commande_devis WHERE commande_id = c.id)) nb_pieces
       FROM commandes c JOIN clients cl ON cl.id = c.client_id ${filtre}
@@ -1242,7 +1249,7 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
   ra.get('/factures', (req, res) => {
     res.json(db.prepare(`SELECT f.*, c.statut commande_statut, cl.email client_email, cl.nom client_nom
       FROM factures f JOIN commandes c ON c.id = f.commande_id JOIN clients cl ON cl.id = c.client_id
-      ORDER BY f.id DESC LIMIT 500`).all());
+      WHERE c.essai = ? ORDER BY f.id DESC LIMIT 500`).all(req.query.essai === '1' ? 1 : 0));
   });
 
   // gcode d'une commande payée : découpé par le serveur à partir du devis (jamais un fichier venu du navigateur).
@@ -1346,7 +1353,8 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
 
   ra.get('/clients', (req, res) => {
     res.json(db.prepare(`SELECT cl.id, cl.email, cl.nom, cl.email_verifie, cl.actif, cl.cree_le,
-      (SELECT count(*) FROM commandes WHERE client_id = cl.id AND statut NOT IN ('en_attente_paiement', 'abandonnee')) commandes
+      (SELECT count(*) FROM commandes WHERE client_id = cl.id AND essai = 0
+        AND statut NOT IN ('en_attente_paiement', 'abandonnee')) commandes
       FROM clients cl ORDER BY cl.id DESC LIMIT 500`).all());
   });
 
@@ -1397,13 +1405,14 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
       .run(maintenant - JOUR).changes;
 
     // en impression ou imprimée au-delà de la limite : alerte (une seule fois), pas de remboursement
-    for (const c of db.prepare("SELECT id FROM commandes WHERE statut IN ('en_impression', 'imprimee') AND envoi_limite_le <= ?").all(maintenant)) {
+    for (const c of db.prepare(`SELECT id FROM commandes WHERE essai = 0
+      AND statut IN ('en_impression', 'imprimee') AND envoi_limite_le <= ?`).all(maintenant)) {
       if (q.rappel.run(c.id, 'envoi', 'depasse', maintenant).changes) bilan.alertes++;
     }
 
     // rappels à l'admin
     const dus = db.prepare(`SELECT r.*, c.statut, c.validation_limite_le, c.envoi_limite_le FROM rappels r
-      JOIN commandes c ON c.id = r.commande_id WHERE r.envoye_le IS NULL AND r.prevu_le <= ?`).all(maintenant);
+      JOIN commandes c ON c.id = r.commande_id WHERE c.essai = 0 AND r.envoye_le IS NULL AND r.prevu_le <= ?`).all(maintenant);
     for (const r of dus) {
       const pertinent = r.echeance === 'validation' ? r.statut === 'payee' : STATUTS_ENVOI.includes(r.statut);
       if (!pertinent) { db.prepare('DELETE FROM rappels WHERE id = ?').run(r.id); continue; }
@@ -1422,9 +1431,10 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
 
     // remboursements automatiques (10 jours sans validation, limite d'envoi dépassée sans impression)
     const aRembourser = [
-      ...db.prepare("SELECT *, 'auto_validation' par FROM commandes WHERE statut = 'payee' AND validation_limite_le <= ?").all(maintenant),
-      ...db.prepare(`SELECT *, 'auto_envoi' par FROM commandes WHERE statut IN ('validee', 'dans_un_lot', 'suspendue')
-        AND envoi_limite_le <= ?`).all(maintenant),
+      ...db.prepare(`SELECT *, 'auto_validation' par FROM commandes WHERE essai = 0 AND statut = 'payee'
+        AND validation_limite_le <= ?`).all(maintenant),
+      ...db.prepare(`SELECT *, 'auto_envoi' par FROM commandes WHERE essai = 0
+        AND statut IN ('validee', 'dans_un_lot', 'suspendue') AND envoi_limite_le <= ?`).all(maintenant),
     ];
     for (const c of aRembourser) {
       try {

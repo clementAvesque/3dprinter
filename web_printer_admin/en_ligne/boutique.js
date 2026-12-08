@@ -39,6 +39,10 @@ async function chargerResume() {
   if (!d.paiement_configure) alertes.push('Stripe n\'est pas encore branché : refus et remboursements automatiques sont en attente.');
   if (d.paiement_mode === 'test') alertes.push('Stripe est en mode test : les paiements sont fictifs (carte 4242…).');
   if (d.courriel === 'journal') alertes.push('Aucun service d\'e-mail : les e-mails sont seulement écrits dans les logs du serveur.');
+  if (d.essais) {
+    alertes.push(`${d.essais} commande${d.essais > 1 ? 's' : ''} d'essai (avant le paiement réel) : rangée`
+      + `${d.essais > 1 ? 's' : ''} et toujours en base — filtre « Essais » pour les revoir.`);
+  }
   $('r-alertes').hidden = !alertes.length;
   $('r-alertes').textContent = alertes.join(' ');
 }
@@ -71,7 +75,9 @@ function ligne(cellules) {
 
 async function chargerCommandes() {
   const statut = $('filtre-statut').value;
-  const r = await api('GET', B(`/commandes${statut ? `?statut=${statut}` : ''}`));
+  // « essai » n'est pas un statut : ce sont les commandes d'avant le paiement réel, rangées à part
+  const quoi = statut === 'essai' ? '?essai=1' : (statut ? `?statut=${statut}` : '');
+  const r = await api('GET', B(`/commandes${quoi}`));
   if (!r.ok) return toast(texteErreur(r.json), true);
   remplir('t-commandes', r.json.map((c) => {
     const [txt, ton] = STATUTS[c.statut] || [c.statut, ''];

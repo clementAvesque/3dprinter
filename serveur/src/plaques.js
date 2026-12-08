@@ -600,10 +600,13 @@ function creerPlaques({ config, db, hub, journal, quandImprimee = async () => {}
       throw e;
     }
   });
-  routes.get('/', repondre(() => db.prepare(`SELECT * FROM lots WHERE statut NOT IN ('validee', 'annulee')
-    OR coalesce(valide_le, cree_le) > ? ORDER BY id DESC LIMIT 200`).all(Date.now() - 30 * 864e5).map(vue)));
+  // essai = 0 : les plaques des commandes d'avant le paiement réel restent en base, hors des listes
+  routes.get('/', repondre(() => db.prepare(`SELECT * FROM lots WHERE essai = 0
+    AND (statut NOT IN ('validee', 'annulee') OR coalesce(valide_le, cree_le) > ?)
+    ORDER BY id DESC LIMIT 200`).all(Date.now() - 30 * 864e5).map(vue)));
   // plaques imprimées en attente de la validation de l'admin (pop-up sur toutes les pages)
-  routes.get('/a-valider', repondre(() => db.prepare("SELECT * FROM lots WHERE statut = 'imprimee' ORDER BY fini_le").all().map(vue)));
+  routes.get('/a-valider', repondre(() => db.prepare("SELECT * FROM lots WHERE essai = 0 AND statut = 'imprimee' ORDER BY fini_le")
+    .all().map(vue)));
   routes.get('/:id', repondre((req) => vue(exiger(req.params.id))));
   // pièces du plateau (pop-up de validation : plateau cliquable)
   routes.get('/:id/objets', repondre((req) => objets(req.params.id)));

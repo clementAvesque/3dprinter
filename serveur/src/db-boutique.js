@@ -359,6 +359,28 @@ function schemaBoutique(db) {
     `);
   }
 
+  // Passage au paiement réel (8 décembre 2026, 19 h UTC : voir scripts/stripe_configurer.py). Tout ce
+  // qui a été commandé avant l'a été avec une carte de test : ce sont des essais. Ils restent en base —
+  // rien n'est effacé, les factures et le journal sont intacts — mais le panneau d'administration
+  // repart de zéro, et le serveur ne tente plus ni rappel ni remboursement dessus : leur paiement
+  // n'existe pas chez Stripe en mode réel, et la demande échouerait chaque heure.
+  //
+  // La date est une borne, pas un interrupteur : une commande passée après est réelle, et relancer le
+  // serveur ne change donc plus rien. Les factures d'essai changent de série (ESSAI-2026-000004) pour
+  // que la numérotation des vraies commandes commence à 2026-000001, comme la loi le demande.
+  const BASCULE_REEL = Date.UTC(2026, 11, 8, 19, 0);
+  ajouterColonne('commandes', 'essai', 'INTEGER NOT NULL DEFAULT 0');
+  ajouterColonne('lots', 'essai', 'INTEGER NOT NULL DEFAULT 0');
+  db.prepare('UPDATE commandes SET essai = 1 WHERE essai = 0 AND cree_le < ?').run(BASCULE_REEL);
+  db.exec(`UPDATE lots SET essai = 1 WHERE essai = 0 AND id IN (
+      SELECT DISTINCT lp.lot_id FROM lot_pieces lp
+        JOIN devis_pieces p ON p.id = lp.devis_piece_id
+        JOIN commande_devis cd ON cd.devis_id = p.devis_id
+        JOIN commandes c ON c.id = cd.commande_id
+      WHERE c.essai = 1)`);
+  db.exec(`UPDATE factures SET numero = 'ESSAI-' || numero WHERE numero NOT LIKE 'ESSAI-%'
+    AND commande_id IN (SELECT id FROM commandes WHERE essai = 1)`);
+
   // identifiant neutre, le seul que le site donne (bases d'avant : ajouté ici). L'index est à part :
   // SQLite n'accepte pas UNIQUE dans un ALTER TABLE ADD COLUMN.
   ajouterColonne('imprimantes', 'id_public', 'TEXT');

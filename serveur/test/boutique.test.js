@@ -910,6 +910,40 @@ test('noms de fichiers accentués : lus en UTF-8 à l\'envoi, anciens noms mal d
   assert.equal(f.json.nom, 'pièce cassée.stl');
 });
 
+test('essais : les commandes d\'avant le paiement réel sortent du panneau, sans quitter la base', async () => {
+  // Au passage en paiement réel, les commandes payées avec une carte de test deviennent des essais
+  // (db-boutique.js). Elles restent en base — factures et journal intacts — mais l'admin repart de
+  // zéro, et surtout le serveur ne tente plus de les rembourser : leur paiement n'existe pas chez
+  // Stripe en mode réel, et la demande échouerait à chaque passage de la tâche horaire.
+  const B = srv.app.locals.boutique;
+  const clientId = srv.db.prepare('SELECT id FROM clients WHERE email = ?').get('alice@test.local').id;
+  // son propre devis : commandes.devis_id est unique, les précédents sont déjà pris
+  const devisId = Number(srv.db.prepare(`INSERT INTO devis (client_id, imprimante_id, remplissage_pct, couches_surface,
+    proprete_mm, statut, poids_g, duree_s, prix_matiere_cts, livraison_cts, cree_le)
+    VALUES (?, 'kobra-1', 15, 5, 0.2, 'pret', 10, 600, 200, 500, ?)`).run(clientId, Date.now() - 20 * JOUR).lastInsertRowid);
+  const essai = Number(srv.db.prepare(`INSERT INTO commandes (client_id, devis_id, livraison_nom, livraison_adresse,
+    sous_total_cts, livraison_cts, total_cts, statut, paye_le, validation_limite_le, stripe_paiement_id, essai, cree_le)
+    VALUES (?, ?, 'Alice', '{"ville":"Paris"}', 1000, 500, 1500, 'payee', ?, ?, 'pi_essai', 1, ?)`)
+    .run(clientId, devisId, Date.now() - 20 * JOUR, Date.now() - 10 * JOUR, Date.now() - 20 * JOUR).lastInsertRowid);
+
+  const resume = (await admin.req('GET', '/boutique/resume')).json;
+  assert.equal(resume.essais, 1, 'les essais se comptent à part');
+  assert.ok(!(resume.commandes.payee > 0), `l'essai est compté comme une commande à traiter : ${JSON.stringify(resume.commandes)}`);
+  assert.equal(resume.a_valider, 0);
+
+  const listees = (await admin.req('GET', '/boutique/commandes')).json.map((c) => c.id);
+  assert.ok(!listees.includes(essai), 'un essai apparaît dans la liste des commandes');
+  const archives = (await admin.req('GET', '/boutique/commandes?essai=1')).json.map((c) => c.id);
+  assert.deepEqual(archives, [essai], 'les essais doivent rester consultables');
+
+  // la limite de validation est dépassée depuis dix jours : sans le garde-fou, remboursement tenté
+  const bilan = await B.tacheHoraire(Date.now());
+  assert.equal(bilan.remboursees, 0);
+  assert.equal(srv.db.prepare('SELECT statut FROM commandes WHERE id = ?').get(essai).statut, 'payee',
+    'un essai ne doit être ni remboursé ni modifié');
+  srv.db.prepare('DELETE FROM commandes WHERE id = ?').run(essai);
+});
+
 test('pièce presque aussi grande que le plateau : refusée avant la découpe (bordures comprises)', async () => {
   const c = await clientDirect('marges@test.local');
   const reglages = { remplissage_pct: 15 };
