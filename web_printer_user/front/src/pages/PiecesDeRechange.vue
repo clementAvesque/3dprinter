@@ -23,6 +23,12 @@ import Photo from '../components/Photo.vue';
         objet entier. L'impression 3D à l'unité est faite pour ça — à condition de savoir ce que la
         matière sait faire, et de partir d'un fichier.
       </p>
+      <p class="discret">
+        Une précision, parce que la confusion est fréquente : cette page parle de faire imprimer une
+        pièce de rechange <strong>pour un appareil du quotidien</strong>. Si tu cherches une pièce
+        détachée <em>pour ton imprimante 3D</em> — buse, plateau, extrudeur d'une Creality ou d'une
+        Ender —, ce n'est pas ici : c'est ton revendeur qu'il faut voir.
+      </p>
     </section>
 
     <section>
@@ -81,8 +87,9 @@ import Photo from '../components/Photo.vue';
       </p>
       <p>
         Si le modèle n'existe nulle part, il faut le faire dessiner — par toi, par un proche, ou par un
-        prestataire de conception. Une fois le fichier obtenu, l'impression suit le même chemin que
-        n'importe quel autre.
+        prestataire de conception. C'est de la fabrication de pièce plastique sur mesure, et elle
+        commence toujours par un dessin. Une fois le fichier obtenu, l'impression suit le même chemin
+        que n'importe quel autre.
       </p>
     </section>
 

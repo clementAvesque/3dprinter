@@ -20,7 +20,8 @@ import Photo from '../components/Photo.vue';
         Un boîtier du commerce est toujours trop grand, trop petit, ou percé au mauvais endroit. Imprimé
         à la demande, il se dessine autour de la carte : les connecteurs tombent en face de leurs
         ouvertures, les vis en face de leurs trous, et la boîte fait exactement la taille qu'il faut.
-        À partir d'un exemplaire, et sans outillage à financer.
+        À partir d'un exemplaire, et sans outillage à financer. ESP32, Raspberry Pi, Arduino, carte
+        dessinée pour l'occasion : du moment que le fichier existe, le boîtier s'imprime.
       </p>
     </section>
 

@@ -130,6 +130,29 @@ import Photo from '../components/Photo.vue';
     </section>
 
     <section>
+      <h2>PLA ou PETG ?</h2>
+      <p>
+        La question revient souvent, et la réponse honnête est courte : <strong>ici, c'est du PLA</strong>,
+        et rien d'autre. Une seule matière, un seul profil réglé et éprouvé — c'est ce qui permet
+        d'annoncer un prix et des tolérances sans passer par un devis.
+      </p>
+      <p>Reste à savoir quand l'autre matière vaut le détour ailleurs :</p>
+      <ul>
+        <li><strong>Le PETG tient la chaleur</strong> : il se ramollit autour de 70 à 80 °C, contre 55 à
+          60 °C pour le PLA. C'est la différence entre une pièce qui passe l'été dans une voiture et une
+          pièce qui s'affaisse.</li>
+        <li><strong>Le PETG plie au lieu de casser.</strong> Sur un clips qu'on ouvre tous les jours, il
+          dure ; le PLA finit par rompre net.</li>
+        <li><strong>Le PLA est plus précis et plus net.</strong> Angles vifs, surfaces propres, cotes
+          respectées : sur une pièce d'ajustement, il reste devant.</li>
+      </ul>
+      <p>
+        Si ta pièce chauffe, plie ou vit dehors, le PETG est le bon choix — et je préfère te le dire que
+        t'imprimer quelque chose qui lâchera. Pour tout le reste, le PLA fait le travail.
+      </p>
+    </section>
+
+    <section>
       <h2>« Biodégradable », vraiment ?</h2>
       <p>
         Le PLA est biosourcé et <strong>compostable en installation industrielle</strong> : il y faut de

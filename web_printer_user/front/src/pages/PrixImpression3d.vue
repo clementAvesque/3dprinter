@@ -29,7 +29,7 @@
     </section>
 
     <section>
-      <h2>Pourquoi au gramme, et pas à l'heure</h2>
+      <h2>Pourquoi un prix au gramme, et pas un prix à l'heure</h2>
       <p>
         Facturer au gramme a un avantage simple : c'est vérifiable. Le poids d'une pièce ne dépend pas de
         mon humeur ni du carnet de commandes — il sort du logiciel qui prépare réellement l'impression.

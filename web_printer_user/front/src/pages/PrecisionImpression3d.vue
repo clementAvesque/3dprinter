@@ -129,6 +129,29 @@ import Photo from '../components/Photo.vue';
     </section>
 
     <section>
+      <h2>Emboîtement, assemblage, filetage : le jeu se dessine</h2>
+      <p>
+        Deux pièces dessinées jointives ne rentrent pas l'une dans l'autre. Le procédé <em>ajoute</em> de
+        la matière, il n'en enlève pas, et chaque paroi déborde de quelques centièmes. Le jeu n'est donc
+        pas un défaut à corriger après coup : il fait partie du dessin.
+      </p>
+      <ul>
+        <li><strong>Emboîtement glissant</strong> — un couvercle qu'on retire à la main : 0,3 à 0,4 mm
+          entre les deux surfaces qui se touchent.</li>
+        <li><strong>Assemblage serré</strong> — une pièce qu'on enfonce et qui ne bouge plus : 0,1 à
+          0,2 mm, et prévois de forcer un peu à la pose.</li>
+        <li><strong>Axe qui tourne dans un palier</strong> : 0,5 mm au diamètre, pas moins. Le PLA frotte,
+          et ce qui frotte s'échauffe.</li>
+        <li><strong>Filetage imprimé</strong> : tenable à partir de M8 environ, et fragile. En dessous, ou
+          pour quelque chose qui se dévisse souvent, l'insert à chaud évoqué plus haut tient bien mieux.</li>
+      </ul>
+      <p class="discret">
+        Le cas des deux demi-coques qui doivent se refermer est détaillé sur la page
+        <RouterLink to="/boitier-sur-mesure-3d">boîtier sur mesure</RouterLink>.
+      </p>
+    </section>
+
+    <section>
       <h2>Cinq règles pour que ça marche du premier coup</h2>
       <ol>
         <li><strong>Pas de paroi sous 1,2 mm.</strong> Plus fin, le profil ne reconstitue pas les parois
