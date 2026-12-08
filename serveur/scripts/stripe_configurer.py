@@ -141,7 +141,10 @@ def main():
         if r.returncode != 0:
             arreter("fly secrets set a échoué (connecté à Fly ? essaie : fly auth login).")
         print(f"\n[OK] Paiement branché. Vérifie avec :  fly logs -a {app}")
-        print("Essai : commande un devis sur le site et paie avec la carte 4242 4242 4242 4242, date future, CVC 123.")
+        print("Essai : commande un devis sur le site, puis paie — avec une vraie carte, pour de vrai : la"
+              " carte de test 4242 est refusée en mode production. Rembourse-toi ensuite depuis l'admin, pour"
+              " vérifier ce chemin-là aussi (les frais Stripe de cet essai, eux, ne reviennent pas)." if reel
+              else "Essai : commande un devis sur le site et paie avec la carte 4242 4242 4242 4242, date future, CVC 123.")
     else:
         print("\nCommande à lancer toi-même (elle contient tes secrets : ne la colle nulle part ailleurs) :")
         print(f"  fly secrets set {' '.join(secrets)} -a {app}")
