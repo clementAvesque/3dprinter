@@ -5,6 +5,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSession } from '../stores/session.js';
 import { api } from '../api.js';
+import { preparerPhoto, PhotoRefusee } from '../lib/photo.js';
 
 const session = useSession();
 const route = useRoute();
@@ -73,6 +74,38 @@ async function retirer(id) {
   if (!confirm('Retirer ce projet de la galerie ? Tu pourras le republier plus tard.')) return;
   if (await essayer(() => api('DELETE', `/publications/${id}`))) { signaler('Projet retiré de la galerie.'); await charger(); }
 }
+// Photos de la pièce imprimée : jusqu'à trois par projet, c'est elles que les visiteurs voient sur la
+// page du projet (le modèle 3D n'y est plus). Chacune est réduite et réencodée ici avant l'envoi
+// (lib/photo.js) : ni métadonnées ni coordonnées GPS ne partent de l'appareil, et le serveur refait le
+// nettoyage de son côté.
+const MAX_PHOTOS = 3;
+const photoEnCours = ref(null);
+
+async function choisirPhoto(p, e) {
+  const fichier = e.target.files?.[0];
+  e.target.value = '';                                 // le même fichier doit pouvoir être rechoisi
+  if (!fichier) return;
+  photoEnCours.value = p.id;
+  try {
+    const { blob } = await preparerPhoto(fichier);
+    const corps = new FormData();
+    corps.append('photo', blob, 'photo.webp');
+    if (await essayer(() => api('POST', `/publications/${p.id}/photo`, corps))) {
+      signaler('Photo ajoutée à ton projet.');
+      await charger();
+    }
+  } catch (err) {
+    erreur.value = err instanceof PhotoRefusee ? err.message : 'Impossible de préparer cette photo.';
+  } finally {
+    photoEnCours.value = null;
+  }
+}
+
+async function retirerPhoto(p, ph) {
+  if (!confirm('Retirer cette photo du projet ? Les autres restent en place.')) return;
+  if (await essayer(() => api('DELETE', `/publications/${p.id}/photo/${ph.rang}`))) { signaler('Photo retirée.'); await charger(); }
+}
+
 async function republier(p) {
   if (!confirm("Republier ce projet ? Les visiteurs pourront ouvrir ses fichiers STL dans leur atelier pour l'ajuster et le commander.")) return;
   if (await essayer(() => api('POST', `/devis/${p.devis_id}/publier`, { titre: p.titre }))) { signaler('Projet de nouveau visible.'); await charger(); }
@@ -222,13 +255,28 @@ async function deconnexion() {
           <p v-if="!publications.length" class="discret">Aucune publication pour l'instant.</p>
           <ul class="liste">
             <li v-for="p in publications" :key="p.id">
+              <span v-if="p.photos?.length" class="photos-projet">
+                <span v-for="ph in p.photos" :key="ph.rang" class="tenue-photo">
+                  <img :src="ph.adresse" :alt="`Photo de ${p.titre}`" class="vignette-photo" width="64" height="48">
+                  <button v-if="!p.retiree_le" class="croix-photo" type="button"
+                          :aria-label="`Retirer la photo ${ph.rang} de ${p.titre}`" @click="retirerPhoto(p, ph)">×</button>
+                </span>
+              </span>
               <span><b>{{ p.titre }}</b><br><small class="discret">devis {{ p.devis_ref }} · publié le {{ date(p.cree_le) }}<template v-if="p.choisie">
                 · choisi {{ p.choisie }} fois</template></small></span>
               <template v-if="p.retiree_le">
                 <small class="discret">retiré</small>
                 <button class="secondaire petit" type="button" @click="republier(p)">Republier</button>
               </template>
-              <button v-else class="secondaire petit" type="button" @click="retirer(p.id)">Retirer</button>
+              <template v-else>
+                <label v-if="(p.photos?.length || 0) < MAX_PHOTOS" class="secondaire petit fichier-photo">
+                  <template v-if="photoEnCours === p.id">envoi…</template>
+                  <template v-else>{{ p.photos?.length ? `Ajouter une photo (${p.photos.length}/${MAX_PHOTOS})` : 'Ajouter une photo' }}</template>
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+                         :disabled="photoEnCours === p.id" @change="choisirPhoto(p, $event)">
+                </label>
+                <button class="secondaire petit" type="button" @click="retirer(p.id)">Retirer</button>
+              </template>
             </li>
           </ul>
         </section>
@@ -323,6 +371,17 @@ async function deconnexion() {
 </template>
 
 <style scoped>
+/* photos d'un projet : vignettes dans la liste, chacune avec sa croix, et le champ de fichier déguisé en bouton */
+.photos-projet { display: flex; gap: 6px; }
+.tenue-photo { position: relative; line-height: 0; }
+.vignette-photo { width: 64px; height: 48px; object-fit: cover; border-radius: 8px; border: 1px solid var(--bord); }
+.croix-photo {
+  position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%;
+  border: 1px solid var(--bord); background: var(--fond-carte); color: var(--texte);
+  font-size: 13px; line-height: 1; cursor: pointer; padding: 0;
+}
+.fichier-photo { cursor: pointer; display: inline-flex; align-items: center; }
+.fichier-photo input { position: absolute; width: 0; height: 0; opacity: 0; }
 .espace { width: 100%; max-width: 1100px; margin: 0 auto; padding: 28px 20px 40px; display: flex; flex-direction: column; gap: 20px; }
 .haut { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .haut h1 { margin: 0 0 4px; }

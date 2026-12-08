@@ -34,6 +34,11 @@ onMounted(() => galerie.chargerListe().catch(() => {}));
       <h2>{{ galerie.liste.length }} projet{{ galerie.liste.length > 1 ? 's' : '' }} publié{{ galerie.liste.length > 1 ? 's' : '' }}</h2>
       <div class="blocs">
         <article v-for="p in galerie.liste" :key="p.id" class="bloc">
+          <RouterLink v-if="p.photo || p.vue" :to="`/galerie/${p.id}`" class="photo-carte" tabindex="-1" aria-hidden="true">
+            <img :src="p.photo || p.vue" :class="{ 'vue-carte': !p.photo }" :alt="`${p.titre}, pièce imprimée en 3D`"
+                 :width="(p.photo ? p.photo_taille : p.vue_taille)?.[0]"
+                 :height="(p.photo ? p.photo_taille : p.vue_taille)?.[1]" loading="lazy">
+          </RouterLink>
           <h3><RouterLink :to="`/galerie/${p.id}`">{{ p.titre }}</RouterLink></h3>
           <p class="discret">Publié par {{ p.auteur }}</p>
           <p>

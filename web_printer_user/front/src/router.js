@@ -57,22 +57,29 @@ export const routes = [
     // entier. L'accueil reste le point d'entrée et renvoie vers elles ; elles ne reprennent pas son
     // texte, elles vont plus loin — deux pages qui disent la même chose se disputent la même recherche
     // et n'en gagnent aucune (c'est l'erreur que /impression-3d faisait contre l'accueil).
+    // « impression 3D en ligne » : l'intention n'est pas celle de l'accueil. Celui qui cherche ça
+    // compare des services avant d'envoyer son fichier quelque part — d'où une page qui décrit la
+    // commande de bout en bout et ce à quoi reconnaître un service sérieux, pas une seconde page de
+    // vente qui se disputerait la requête de l'accueil.
+    { path: '/impression-3d-en-ligne', name: 'enLigne', component: () => import('./pages/ImpressionEnLigne.vue'),
+      meta: { titre: 'Impression 3D en ligne : comment ça marche', ecrite: true, article: true, plan: '2026-12-08',
+        description: "Déposer un STL, voir le prix en quelques secondes, payer, recevoir : les étapes d'une commande en ligne, les délais réels, et quoi vérifier avant d'envoyer un fichier." } },
     { path: '/prix-impression-3d', name: 'prix', component: () => import('./pages/PrixImpression3d.vue'),
-      meta: { titre: "Prix d'une impression 3D", ecrite: true, plan: '2026-12-07',
+      meta: { titre: "Prix d'une impression 3D", ecrite: true, article: true, plan: '2026-12-08',
         description: "0,20 € le gramme de PLA, livraison au poids du colis, exemples chiffrés : ce que coûte vraiment une pièce imprimée en 3D, sans devis à attendre." } },
     { path: '/precision-impression-3d', name: 'precision', component: () => import('./pages/PrecisionImpression3d.vue'),
-      meta: { titre: "Précision d'une impression 3D", ecrite: true, plan: '2026-12-07',
+      meta: { titre: "Précision d'une impression 3D", ecrite: true, article: true, plan: '2026-12-08',
         description: "Tolérances ISO 2768-m, buse de 0,4 mm, couches de 0,20 mm : la précision réelle d'une impression FDM, et comment dessiner pour l'obtenir." } },
     { path: '/pla-impression-3d', name: 'pla', component: () => import('./pages/PlaImpression3d.vue'),
-      meta: { titre: 'Le PLA : températures, résistance et limites', ecrite: true, plan: '2026-12-07',
+      meta: { titre: 'Le PLA : températures, résistance et limites', ecrite: true, article: true, plan: '2026-12-08',
         description: "À quelle température le PLA se ramollit, ce qu'il supporte, ce qu'il ne supporte pas, et quand ce n'est pas la bonne matière." } },
     { path: '/pieces-de-rechange-3d', name: 'rechange', component: () => import('./pages/PiecesDeRechange.vue'),
-      meta: { titre: 'Faire imprimer une pièce de rechange', ecrite: true, plan: '2026-12-07',
+      meta: { titre: 'Faire imprimer une pièce de rechange', ecrite: true, article: true, plan: '2026-12-08',
         description: "Faire réimprimer une pièce détachée que le fabricant ne vend plus : ce qui marche, où trouver le fichier STL, comment mesurer, ce que ça coûte." } },
     { path: '/boitier-sur-mesure-3d', name: 'boitier', component: () => import('./pages/BoitierSurMesure.vue'),
-      meta: { titre: 'Boîtier sur mesure imprimé en 3D', ecrite: true, plan: '2026-12-07',
+      meta: { titre: 'Boîtier sur mesure imprimé en 3D', ecrite: true, article: true, plan: '2026-12-08',
         description: "Un boîtier dessiné autour de ta carte électronique : épaisseurs, jeux, vis, ouïes de ventilation et volume maximal." } },
-    { path: '/projets-iot', name: 'projetsIot', component: () => import('./pages/ProjetsIot.vue'), meta: { titre: 'Création de projets IoT', ecrite: true, plan: '2026-12-04', description: 'Conception et réalisation d\'objets connectés : boîtier imprimé en 3D, logiciel embarqué, liaison sécurisée et interface de pilotage.' } },
+    { path: '/projets-iot', name: 'projetsIot', component: () => import('./pages/ProjetsIot.vue'), meta: { titre: 'Création de projets IoT', ecrite: true, article: true, plan: '2026-12-04', description: 'Conception et réalisation d\'objets connectés : boîtier imprimé en 3D, logiciel embarqué, liaison sécurisée et interface de pilotage.' } },
     { path: '/cgv', name: 'cgv', component: () => import('./pages/Cgv.vue'), meta: { titre: 'Conditions générales de vente', ecrite: true, plan: '2026-12-02', description: 'Prix, délais, garanties et droit de rétractation applicables aux commandes d\'impression 3D.' } },
     { path: '/mentions-legales', name: 'mentions', component: () => import('./pages/MentionsLegales.vue'), meta: { titre: 'Mentions légales', ecrite: true, plan: '2026-12-02', description: 'Éditeur du site, hébergeur, propriété intellectuelle et signalement de contenu.' } },
     { path: '/confidentialite', name: 'confidentialite', component: () => import('./pages/Confidentialite.vue'), meta: { titre: 'Confidentialité', ecrite: true, plan: '2026-12-02', description: 'Données recueillies, durées de conservation, destinataires et droits sur tes données.' } },
@@ -113,12 +120,20 @@ export function planDesPages() {
 // rendue — deux visiteurs servis en même temps ne doivent pas lire les projets l'un de l'autre.
 export function enTete(route, galerie = useGalerie()) {
   let { titre, description } = route.meta;
+  let image = null;                       // image de partage propre à la page, sinon celle du site
   // Page d'un projet : son titre et sa description sont ceux du projet, pas un libellé générique — deux
   // pages de galerie qui s'annoncent pareil se disputent la même recherche et n'en gagnent aucune.
   if (route.name === 'projet') {
     const p = galerie.parId[route.params.id];
     if (p) {
       titre = `${p.titre}, imprimé en 3D`;
+      // la photo de la pièce, quand son auteur en a déposé une : c'est elle qu'on montre en partage,
+      // pas l'image générique du site
+      if (p.photo) image = { adresse: SITE + p.photo, largeur: p.photo_taille?.[0], hauteur: p.photo_taille?.[1], texte: p.titre };
+      // sans photo : la vue dessinée par le serveur, dans sa version fond opaque (les réseaux aplatissent
+      // la transparence sur du blanc, où une pièce claire ne se verrait plus)
+      else if (p.vue_partage) image = { adresse: SITE + p.vue_partage, largeur: p.vue_partage_taille?.[0],
+        hauteur: p.vue_partage_taille?.[1], texte: p.titre };
       description = `${p.titre} : ${nbPieces(p)} pièce${nbPieces(p) > 1 ? 's' : ''} en PLA, `
         + `${grammes(p.poids_g)} g, ${duree(p.duree_s)} d'impression, ${euros(p.prix_matiere_cts)} de matière. `
         + `Projet publié par ${p.auteur}.`;
@@ -130,6 +145,7 @@ export function enTete(route, galerie = useGalerie()) {
     // toujours le domaine sans www : les deux servent le même site, une seule adresse doit faire référence
     canonique: SITE + route.path,
     adresse: SITE + route.fullPath,
+    image,
   };
 }
 
@@ -169,6 +185,12 @@ export function creerRouteur({ navigateur = true } = {}) {
     poser('meta[property="og:title"]', 'content', t.titre);
     poser('meta[property="og:description"]', 'content', t.description);
     poser('meta[property="og:url"]', 'content', t.adresse);
+    if (t.image?.adresse && t.image.largeur) {
+      poser('meta[property="og:image"]', 'content', t.image.adresse);
+      poser('meta[property="og:image:width"]', 'content', String(t.image.largeur));
+      poser('meta[property="og:image:height"]', 'content', String(t.image.hauteur));
+      poser('meta[property="og:image:alt"]', 'content', `${t.image.texte}, pièce imprimée en 3D`);
+    }
     poser('link[rel="canonical"]', 'href', t.canonique);
     poserDonnees(donneesDePage(vers));
   };

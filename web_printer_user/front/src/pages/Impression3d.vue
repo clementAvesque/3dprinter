@@ -89,6 +89,9 @@ import Photo from '../components/Photo.vue';
         <div class="etape"><b>Tu paies en ligne</b><span>Par carte. Je vérifie ensuite que la pièce est imprimable — sinon tu es remboursé intégralement.</span></div>
         <div class="etape"><b>J'imprime et j'expédie</b><span>Avec un e-mail à chaque étape, jusqu'au numéro de suivi du colis.</span></div>
       </div>
+      <p class="suite">
+        <RouterLink to="/impression-3d-en-ligne">Les quatre étapes en détail, les délais réels, et ce qu'il faut vérifier sur un service d'impression 3D en ligne</RouterLink>
+      </p>
     </section>
 
     <!-- ----------------------------------------------------------------- exemples -->
@@ -154,8 +157,8 @@ import Photo from '../components/Photo.vue';
     <section>
       <h2>La matière : du PLA, et pourquoi</h2>
       <p>
-        Les pièces sont imprimées en <strong>PLA</strong>, par dépôt de filament fondu, sur une Anycubic
-        Kobra 3 V2 : buse de 0,4 mm, couches de 0,2 mm, et un volume maximal de
+        Les pièces sont imprimées en <strong>PLA</strong>, par dépôt de filament fondu : buse de
+        0,4 mm, couches de 0,2 mm, et un volume maximal de
         <strong>250 × 250 × 260 mm</strong> en une seule pièce.
       </p>
       <p>

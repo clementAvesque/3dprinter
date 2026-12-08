@@ -45,7 +45,8 @@ async function chargerResume() {
 
 // ---------------------------------------------------------------- onglets
 
-const chargeurs = { commandes: chargerCommandes, plaques: chargerPlaques, factures: chargerFactures, clients: chargerClients };
+const chargeurs = { commandes: chargerCommandes, plaques: chargerPlaques, factures: chargerFactures,
+  clients: chargerClients, galerie: chargerGalerie };
 let onglet = 'commandes';
 document.querySelectorAll('[data-onglet]').forEach((b) => b.addEventListener('click', () => {
   onglet = b.dataset.onglet;
@@ -439,6 +440,129 @@ async function chargerClients() {
   remplir('t-clients', r.json.map((c) => ligne([`<td>${echapper(c.nom)}</td>`, `<td>${echapper(c.email)}</td>`,
     `<td>${c.email_verifie ? 'oui' : '<span class="statut warn">non</span>'}</td>`, `<td>${c.commandes}</td>`,
     `<td>${new Date(c.cree_le).toLocaleDateString('fr-FR')}</td>`])), 'Aucun client.', 5);
+}
+
+// ---------------------------------------------------------------- galerie du site
+// Les projets publiés par les clients. L'auteur y dépose ses photos depuis son espace compte ; ici je
+// peux le faire à sa place (un projet sans photo n'a plus rien à montrer depuis que le modèle 3D a quitté
+// la page), en retirer une, ou retirer le projet entier.
+//
+// Les photos sont servies par l'API admin, donc derrière la session : elles sont chargées en fetch puis
+// posées en blob. Une balise <img src="…"> n'enverrait pas le cookie quand le panneau tourne en local et
+// l'API sur le serveur (deux adresses différentes).
+
+const MAX_PHOTOS = 3;
+const COTE_MAX_PHOTO = 1600;        // px : large pour un écran, sans envoyer les 4000 px de l'appareil
+
+// Photo redessinée dans un canevas avant l'envoi : plus aucune métadonnée (donc aucune coordonnée GPS)
+// ne quitte la machine, et le poids reste sous la limite du serveur. L'orientation EXIF est appliquée
+// aux pixels avant d'être perdue, sinon la photo arriverait couchée. Le serveur renettoie de son côté.
+async function preparerPhoto(fichier) {
+  const image = await createImageBitmap(fichier, { imageOrientation: 'from-image' });
+  const f = Math.min(1, COTE_MAX_PHOTO / Math.max(image.width, image.height));
+  const toile = document.createElement('canvas');
+  toile.width = Math.max(1, Math.round(image.width * f));
+  toile.height = Math.max(1, Math.round(image.height * f));
+  const ctx = toile.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(image, 0, 0, toile.width, toile.height);
+  image.close?.();
+  const blob = await new Promise((ok) => toile.toBlob(ok, 'image/webp', 0.82))
+    || await new Promise((ok) => toile.toBlob(ok, 'image/jpeg', 0.85));
+  if (!blob) throw new Error('photo illisible');
+  return blob;
+}
+
+function vignettePhoto(p, ph) {
+  const tenue = document.createElement('span');
+  tenue.className = 'tenue-photo';
+  const img = document.createElement('img');
+  img.alt = `Photo ${ph.rang} de ${p.titre}`;
+  img.width = 72;
+  img.height = 54;
+  fetch(API + ph.adresse, { credentials: 'include' })
+    .then((r) => (r.ok ? r.blob() : null))
+    .then((b) => { if (b) img.src = URL.createObjectURL(b); })
+    .catch(() => {});
+  const croix = document.createElement('button');
+  croix.className = 'croix-photo';
+  croix.type = 'button';
+  croix.textContent = '×';
+  croix.title = `Retirer la photo ${ph.rang}`;
+  croix.setAttribute('aria-label', croix.title);
+  croix.onclick = async () => {
+    if (!confirm(`Retirer la photo ${ph.rang} de « ${p.titre} » ? Les autres restent en place.`)) return;
+    const r = await api('DELETE', B(`/publications/${p.id}/photo/${ph.rang}`));
+    if (!r.ok) return toast(texteErreur(r.json), true);
+    toast('Photo retirée.');
+    chargerGalerie();
+  };
+  tenue.append(img, croix);
+  return tenue;
+}
+
+function champPhoto(p) {
+  const label = document.createElement('label');
+  label.className = 'fantome champ-photo';
+  label.textContent = p.photos.length ? `+ photo (${p.photos.length}/${MAX_PHOTOS})` : '+ photo';
+  const champ = document.createElement('input');
+  champ.type = 'file';
+  champ.accept = 'image/jpeg,image/png,image/webp,image/heic,image/heif';
+  champ.onchange = async () => {
+    const fichier = champ.files?.[0];
+    champ.value = '';
+    if (!fichier) return;
+    label.textContent = 'envoi…';
+    try {
+      const corps = new FormData();
+      corps.append('photo', await preparerPhoto(fichier), 'photo.webp');
+      const r = await api('POST', B(`/publications/${p.id}/photo`), corps);
+      if (!r.ok) return toast(texteErreur(r.json), true);
+      toast('Photo ajoutée au projet.');
+    } catch {
+      toast('Cette photo n\'est pas lisible par le navigateur.', true);
+    } finally {
+      chargerGalerie();
+    }
+  };
+  label.append(champ);
+  return label;
+}
+
+async function basculerRetrait(p) {
+  const retire = !p.retiree_le;
+  if (retire && !confirm(`Retirer « ${p.titre} » de la galerie ? Son auteur pourra le republier.`)) return;
+  const r = await api('POST', B(`/publications/${p.id}/retrait`), { retire });
+  if (!r.ok) return toast(texteErreur(r.json), true);
+  toast(retire ? 'Projet retiré de la galerie.' : 'Projet remis dans la galerie.');
+  chargerGalerie();
+}
+
+function ligneProjet(p) {
+  const etat = p.visible ? ['en ligne', 'ok'] : (p.retiree_le ? ['retiré', 'danger'] : ['pas visible', 'warn']);
+  const tr = ligne([
+    `<td class="nom"><a class="lien" href="${echapper(p.adresse_publique)}" target="_blank" rel="noreferrer">${echapper(p.titre)}</a>`
+      + `<br><span class="muted small">${echapper(p.auteur || 'sans pseudo')} · ${echapper(p.email)} · devis ${echapper(p.devis_ref)}</span></td>`,
+    '<td><span class="photos-projet"></span></td>',
+    `<td>${date(p.cree_le)}${p.choisie ? `<br><span class="muted small">choisi ${p.choisie} fois</span>` : ''}</td>`,
+    `<td><span class="statut ${etat[1]}">${etat[0]}</span></td>`,
+    '<td class="actions-projet"></td>',
+  ]);
+  const photos = tr.querySelector('.photos-projet');
+  for (const ph of p.photos) photos.append(vignettePhoto(p, ph));
+  if (p.photos.length < MAX_PHOTOS) photos.append(champPhoto(p));
+  const bouton = document.createElement('button');
+  bouton.className = 'fantome';
+  bouton.textContent = p.retiree_le ? 'Remettre' : 'Retirer le projet';
+  bouton.onclick = () => basculerRetrait(p);
+  tr.querySelector('.actions-projet').append(bouton);
+  return tr;
+}
+
+async function chargerGalerie() {
+  const r = await api('GET', B('/publications'));
+  if (!r.ok) return toast(texteErreur(r.json), true);
+  remplir('t-galerie', r.json.map(ligneProjet), 'Aucun projet publié par un client.', 5);
 }
 
 // ---------------------------------------------------------------- démarrage

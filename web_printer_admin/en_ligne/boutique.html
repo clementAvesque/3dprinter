@@ -49,6 +49,7 @@
     <button role="tab" data-onglet="plaques">Plaques</button>
     <button role="tab" data-onglet="factures">Factures</button>
     <button role="tab" data-onglet="clients">Clients</button>
+    <button role="tab" data-onglet="galerie">Galerie du site</button>
   </div>
 
   <section id="o-commandes" class="card">
@@ -98,6 +99,19 @@
       <table>
         <thead><tr><th>Client</th><th>E-mail</th><th>Vérifié</th><th>Commandes</th><th>Inscrit le</th></tr></thead>
         <tbody id="t-clients"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="o-galerie" class="card" hidden>
+    <p class="muted small">Les projets publiés par les clients sur le site, signés de leur pseudo. La page
+      d'un projet montre ses photos (trois au plus) : sans photo, elle n'a rien à montrer. Tu peux en
+      déposer une à la place d'un client, en retirer une qui n'a rien à faire là, ou retirer le projet.
+      Rien n'est effacé chez lui : il peut republier.</p>
+    <div class="tableau">
+      <table>
+        <thead><tr><th>Projet</th><th>Photos</th><th>Publié</th><th>Statut</th><th></th></tr></thead>
+        <tbody id="t-galerie"></tbody>
       </table>
     </div>
   </section>

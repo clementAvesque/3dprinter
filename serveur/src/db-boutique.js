@@ -4,9 +4,12 @@
 // Les comptes clients sont séparés des comptes admin (table utilisateurs) : une session client ne
 // donne jamais accès à l'API admin.
 
+// L'identifiant interne d'une imprimante est celui dont l'agent se sert à la maison, et le profil de
+// découpe porte le nom du modèle : ni l'un ni l'autre n'a à sortir d'ici. Le site ne voit que
+// `id_public` et un nom sans marque — le plateau et la buse sont ce qui intéresse un client, la machine
+// qui les porte ne le regarde pas.
 const IMPRIMANTES_DEFAUT = [
-  // Kobra 3 : plateau 250 x 250 x 260 mm, buse 0,4 mm
-  { id: 'kobra-1', nom: 'Kobra 3', x: 250, y: 250, z: 260, buse: 0.4, profil: 'kobra3' },
+  { id: 'kobra-1', public: 'fdm-1', nom: 'Imprimante FDM', x: 250, y: 250, z: 260, buse: 0.4, profil: 'kobra3' },
 ];
 
 // Plaques (table lots) : un plateau imprimé d'un coup. Étape 1 : une plaque par devis d'une commande validée ;
@@ -103,9 +106,11 @@ function schemaBoutique(db) {
     );
     CREATE INDEX IF NOT EXISTS adresses_client ON adresses(client_id);
 
-    -- même identifiant que la machine de l'agent (ex. kobra-1)
+    -- id : même identifiant que la machine de l'agent, interne et jamais servi au client
+    -- id_public : le seul que le site connaisse (src/boutique.js, imprimantePublique)
     CREATE TABLE IF NOT EXISTS imprimantes (
       id            TEXT PRIMARY KEY,
+      id_public     TEXT UNIQUE,
       nom           TEXT NOT NULL,
       plateau_x_mm  INTEGER NOT NULL,
       plateau_y_mm  INTEGER NOT NULL,
@@ -297,6 +302,38 @@ function schemaBoutique(db) {
   // les STL du projet s'ouvrent dans l'atelier des visiteurs (pour les ajuster). Toutes les publications, y compris
   // celles d'avant cette colonne (décision de l'exploitant, auteurs prévenus par lui) ; 0 = aperçu seul.
   ajouterColonne('publications', 'partage_stl', 'INTEGER NOT NULL DEFAULT 1');
+  // Photos de la piece imprimee, deposees par l'auteur : jusqu'a trois par projet. Trois parce qu'une
+  // seule vue ne dit pas une piece (dessus, dessous, en main), et parce que le modele 3D qui tenait cette
+  // place rendait mal : un maillage gris tournant ne montre ni la couleur ni l'etat des couches.
+  //  - rang : 1 a 3, ordre d'affichage, et numero dans l'adresse publique et le nom du fichier ;
+  //  - cree_le : date du depot, empreinte du cache des navigateurs (remplacer la photo change l'adresse) ;
+  //  - largeur/hauteur : la page reserve la place avant que l'image n'arrive (sinon elle saute), et
+  //    l'apercu partage sur les reseaux annonce les vraies dimensions.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS publication_photos (
+      id             INTEGER PRIMARY KEY,
+      publication_id INTEGER NOT NULL REFERENCES publications(id) ON DELETE CASCADE,
+      rang           INTEGER NOT NULL,
+      chemin         TEXT NOT NULL,                  -- photos/<uuid>-<rang>.<ext> sur le volume
+      largeur        INTEGER NOT NULL,
+      hauteur        INTEGER NOT NULL,
+      cree_le        INTEGER NOT NULL,
+      UNIQUE (publication_id, rang)
+    );
+  `);
+  // la photo unique d'avant (colonnes photo*) devient la premiere photo de son projet, fichier compris :
+  // son chemin ne change pas, elle garde juste un rang. Les colonnes partent ensuite, pour qu'il n'y ait
+  // qu'un seul endroit ou lire les photos d'un projet.
+  if (db.prepare('PRAGMA table_info(publications)').all().some((c) => c.name === 'photo')) {
+    db.exec(`
+      INSERT OR IGNORE INTO publication_photos (publication_id, rang, chemin, largeur, hauteur, cree_le)
+        SELECT id, 1, photo, coalesce(photo_l, 0), coalesce(photo_h, 0), coalesce(photo_le, cree_le)
+        FROM publications WHERE photo IS NOT NULL AND photo != '';
+    `);
+    for (const colonne of ['photo', 'photo_le', 'photo_l', 'photo_h']) {
+      db.exec(`ALTER TABLE publications DROP COLUMN ${colonne}`);
+    }
+  }
 
   // noms de STL envoyés avant le décodage UTF-8 de busboy : « cassÃ© » au lieu de « cassé ». Réparés au
   // démarrage ; un nom déjà correct ne bouge pas (relu en latin1, il ne forme pas de l'UTF-8 valide).
@@ -322,9 +359,29 @@ function schemaBoutique(db) {
     `);
   }
 
+  // identifiant neutre, le seul que le site donne (bases d'avant : ajouté ici). L'index est à part :
+  // SQLite n'accepte pas UNIQUE dans un ALTER TABLE ADD COLUMN.
+  ajouterColonne('imprimantes', 'id_public', 'TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS imprimantes_public ON imprimantes(id_public)');
+
   const inserer = db.prepare(`INSERT OR IGNORE INTO imprimantes
-    (id, nom, plateau_x_mm, plateau_y_mm, plateau_z_mm, buse_mm, profil_orca, disponible) VALUES (?, ?, ?, ?, ?, ?, ?, 1)`);
-  for (const i of IMPRIMANTES_DEFAUT) inserer.run(i.id, i.nom, i.x, i.y, i.z, i.buse, i.profil);
+    (id, id_public, nom, plateau_x_mm, plateau_y_mm, plateau_z_mm, buse_mm, profil_orca, disponible)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`);
+  for (const i of IMPRIMANTES_DEFAUT) inserer.run(i.id, i.public, i.nom, i.x, i.y, i.z, i.buse, i.profil);
+
+  // Bases d'avant `id_public` : la marque était dans `nom`, que /api/client/imprimantes servait à tous,
+  // et l'identifiant interne partait avec chaque devis et chaque projet de la galerie. On efface la
+  // marque du nom et on donne à chaque machine l'identifiant neutre que le site emploiera désormais.
+  db.exec("UPDATE imprimantes SET nom = 'Imprimante FDM' WHERE nom LIKE '%Kobra%' OR nom LIKE '%Anycubic%'");
+  const pris = new Set(db.prepare('SELECT id_public FROM imprimantes WHERE id_public IS NOT NULL')
+    .all().map((r) => r.id_public));
+  let n = 0;
+  for (const i of db.prepare('SELECT id FROM imprimantes WHERE id_public IS NULL ORDER BY id').all()) {
+    while (pris.has(`fdm-${n + 1}`)) n += 1;
+    n += 1;
+    pris.add(`fdm-${n}`);
+    db.prepare('UPDATE imprimantes SET id_public = ? WHERE id = ?').run(`fdm-${n}`, i.id);
+  }
 }
 
 module.exports = { schemaBoutique, reparerNom };

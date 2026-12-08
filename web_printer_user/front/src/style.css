@@ -126,6 +126,11 @@ input:not([type=range]) { width: 100%; padding: 10px 12px; border-radius: 10px; 
   display: flex; flex-direction: column; gap: 40px; line-height: 1.55; }
 .page-contenu section { display: flex; flex-direction: column; gap: 14px; }
 .page-contenu h2 { font-size: 21px; margin: 0; }
+/* photo d'un projet en tête de sa carte, dans la liste de la galerie */
+.bloc .photo-carte { display: block; margin: -4px 0 10px; }
+.bloc .photo-carte img { width: 100%; height: 170px; object-fit: cover; border-radius: 12px; border: 1px solid var(--bord); }
+/* la vue dessinee par le serveur n'est pas une photo : on la montre entiere, sans rogner la piece */
+.bloc .photo-carte img.vue-carte { object-fit: contain; background: var(--fond-vue); }
 .page-contenu h3 { font-size: 16px; margin: 0; }
 .page-contenu p { margin: 0; }
 

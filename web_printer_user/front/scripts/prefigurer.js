@@ -60,7 +60,7 @@ for (const adresse of plan.ecrites) {
   const mots = html.replace(/<[^>]*>/g, ' ').split(/\s+/).filter(Boolean).length;
   console.log(`préfiguré  ${adresse.padEnd(24)} ${String(Math.round(page.length / 1024)).padStart(4)} ko  ${String(mots).padStart(4)} mots`
     + (images.length ? `  + ${images.length} photo(s)` : '')
-    + (donnees ? `  + ${donnees['@type']}` : ''));
+    + (donnees ? `  + ${donnees['@graph'].map((n) => n['@type']).join(' ')}` : ''));
 }
 
 writeFileSync(join(SORTIE, 'pages.json'), `${JSON.stringify(plan, null, 2)}\n`);
