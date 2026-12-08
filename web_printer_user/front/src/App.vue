@@ -40,6 +40,7 @@ onMounted(() => session.charger());
     <nav class="rang">
       <RouterLink to="/atelier">Atelier</RouterLink>
       <RouterLink to="/galerie">Galerie</RouterLink>
+      <RouterLink to="/impression-3d-en-ligne">Commander en ligne</RouterLink>
       <RouterLink to="/prix-impression-3d">Prix</RouterLink>
       <RouterLink to="/precision-impression-3d">Précision</RouterLink>
       <RouterLink to="/pla-impression-3d">Le PLA</RouterLink>

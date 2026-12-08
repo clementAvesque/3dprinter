@@ -57,6 +57,13 @@ export const routes = [
     // entier. L'accueil reste le point d'entrée et renvoie vers elles ; elles ne reprennent pas son
     // texte, elles vont plus loin — deux pages qui disent la même chose se disputent la même recherche
     // et n'en gagnent aucune (c'est l'erreur que /impression-3d faisait contre l'accueil).
+    // « impression 3D en ligne » : l'intention n'est pas celle de l'accueil. Celui qui cherche ça
+    // compare des services avant d'envoyer son fichier quelque part — d'où une page qui décrit la
+    // commande de bout en bout et ce à quoi reconnaître un service sérieux, pas une seconde page de
+    // vente qui se disputerait la requête de l'accueil.
+    { path: '/impression-3d-en-ligne', name: 'enLigne', component: () => import('./pages/ImpressionEnLigne.vue'),
+      meta: { titre: 'Impression 3D en ligne : comment ça marche', ecrite: true, article: true, plan: '2026-12-08',
+        description: "Déposer un STL, voir le prix en quelques secondes, payer, recevoir : les étapes d'une commande en ligne, les délais réels, et quoi vérifier avant d'envoyer un fichier." } },
     { path: '/prix-impression-3d', name: 'prix', component: () => import('./pages/PrixImpression3d.vue'),
       meta: { titre: "Prix d'une impression 3D", ecrite: true, article: true, plan: '2026-12-07',
         description: "0,20 € le gramme de PLA, livraison au poids du colis, exemples chiffrés : ce que coûte vraiment une pièce imprimée en 3D, sans devis à attendre." } },

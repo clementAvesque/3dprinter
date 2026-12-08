@@ -89,6 +89,9 @@ import Photo from '../components/Photo.vue';
         <div class="etape"><b>Tu paies en ligne</b><span>Par carte. Je vérifie ensuite que la pièce est imprimable — sinon tu es remboursé intégralement.</span></div>
         <div class="etape"><b>J'imprime et j'expédie</b><span>Avec un e-mail à chaque étape, jusqu'au numéro de suivi du colis.</span></div>
       </div>
+      <p class="suite">
+        <RouterLink to="/impression-3d-en-ligne">Les quatre étapes en détail, les délais réels, et ce qu'il faut vérifier sur un service d'impression 3D en ligne</RouterLink>
+      </p>
     </section>
 
     <!-- ----------------------------------------------------------------- exemples -->
