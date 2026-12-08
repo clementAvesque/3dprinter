@@ -18,7 +18,7 @@ const S = require('../src/securite');
 
 const SECRET = 'whsec_test_secret';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stripe-test-'));
-let srv, base, boite, stripe, totpAdmin;
+let srv, base, boite, stripe, totpAdmin, conf;
 
 // ------------------------------------------------------------------ faux Stripe
 
@@ -132,7 +132,8 @@ before(async () => {
     orca: { commande: [process.execPath, path.join(__dirname, 'faux-orca.js')], intervalleMs: 100 },
     stripe: { cleSecrete: 'sk_test_faux', secretWebhook: SECRET, api: `http://127.0.0.1:${stripe.serveur.address().port}` },
   }));
-  srv = await demarrer(charger(fichierConfig));
+  conf = charger(fichierConfig);
+  srv = await demarrer(conf);
   base = `http://127.0.0.1:${srv.serveurApi.address().port}`;
   boite = srv.app.locals.courriel.boite;
   totpAdmin = S.nouveauSecretTotp();
@@ -183,7 +184,8 @@ test('commande : montant pris dans le devis, page de paiement Stripe, e-mail vé
 
   // CGV : la case cochée dans la page de paiement est obligatoire, et son acceptation est gardée avec la
   // commande (date + version du texte accepté) : en cas de litige, c'est au vendeur de la prouver.
-  assert.equal(c.cgv_version, '2026-12-02');
+  assert.match(conf.boutique.cgvVersion, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(c.cgv_version, conf.boutique.cgvVersion, 'la version gardee est celle du texte en ligne');
   assert.ok(c.cgv_acceptees_le >= c.cree_le && c.cgv_acceptees_le <= Date.now(), 'date d\'acceptation gardee');
   const sansCgv = await alice.req('POST', '/commandes', { devis_id: achat.devisId, adresse_id: achat.adresseId });
   assert.equal(sansCgv.statut, 400);

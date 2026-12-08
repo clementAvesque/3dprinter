@@ -13,7 +13,7 @@
 // cette page doit changer avec lui.
 import { A_COMPLETER } from '../contenu/a-completer.js';
 
-const MAJ = '2 décembre 2026';
+const MAJ = '8 décembre 2026';
 </script>
 
 <template>
@@ -182,8 +182,7 @@ const MAJ = '2 décembre 2026';
       Toute réclamation peut être adressée à contact@printable-3d.fr. En cas de
       désaccord persistant, le client consommateur peut recourir gratuitement au médiateur de la
       consommation<template v-if="A_COMPLETER"> : <mark class="a-completer">[nom, adresse et site du médiateur retenu]</mark></template>,
-      conformément aux articles L612-1 et suivants du code de la consommation. Il peut également utiliser
-      la plateforme européenne de règlement en ligne des litiges.
+      conformément aux articles L612-1 et suivants du code de la consommation.
     </p>
 
     <h2>15. Droit applicable</h2>

@@ -14,6 +14,10 @@ const ajout = ref(false);
 // acceptation des CGV : obligatoire avant de payer. Elle vaut aussi reconnaissance de l'absence de droit
 // de rétractation (pièces faites sur mesure, art. L221-28 3°), qui doit être portée à la connaissance du
 // client AVANT qu'il s'engage, pas seulement écrite dans les CGV.
+//
+// Même raison pour ce que dit cette page autour du bouton : le délai d'expédition et les garanties
+// légales font partie de ce qu'un vendeur doit annoncer avant la commande (art. L111-1), et le bouton
+// lui-même doit dire sans ambiguïté que commander engage à payer (art. L221-14).
 const cgv = ref(false);
 
 const euros = (cts) => (cts == null ? '—' : `${(cts / 100).toFixed(2).replace('.', ',')} €`);
@@ -129,9 +133,12 @@ async function payer() {
             v-if="versionCgv"> (version du {{ versionCgv }})</template> et je reconnais que mes pièces, fabriquées
             sur mesure d'après mes fichiers, ne me donnent pas de droit de rétractation.</span>
         </label>
-        <button class="primaire" :disabled="occupe || !choisie || ajout || !cgv" @click="payer">Payer {{ euros(estimation.total_cts) }}</button>
+        <button class="primaire" :disabled="occupe || !choisie || ajout || !cgv" @click="payer">
+          Commander et payer {{ euros(estimation.total_cts) }}</button>
         <small class="discret">Paiement sécurisé par Stripe : tes coordonnées bancaires ne passent jamais par notre site.
-          Nous vérifions chaque commande sous 10 jours ; si nous ne pouvons pas l'imprimer, tu es remboursé intégralement.</small>
+          Nous vérifions chaque commande sous 10 jours ; si nous ne pouvons pas l'imprimer, tu es remboursé intégralement.
+          Expédition visée sous deux semaines, deux mois au plus tard — passé ce délai, remboursement automatique.
+          Tes pièces restent couvertes par la garantie légale de conformité (deux ans) et par celle des vices cachés.</small>
       </section>
       <RouterLink :to="groupee ? '/compte' : `/devis/${ids[0]}`" class="lien">Retour</RouterLink>
     </template>
