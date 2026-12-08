@@ -134,9 +134,10 @@
           fichier est réellement découpé avant que le prix s'affiche : le chiffre ne bouge plus.
         </li>
         <li>
-          <strong>Qui imprime, et sur quoi ?</strong> Ici : moi, sur une Anycubic Kobra 3 V2, buse de
-          0,4 mm, couches de 0,2 mm, en PLA. Pas un intermédiaire qui revend ta commande à un réseau
-          d'ateliers dont tu ne sauras jamais lequel a imprimé, avec quelle machine ni quel filament.
+          <strong>Qui imprime, et sur quoi ?</strong> Ici : moi, sur ma machine, à dépôt de filament
+          fondu — buse de 0,4 mm, couches de 0,2 mm, PLA. Toujours la même, donc une pièce réimprimée
+          six mois plus tard sort comme la première. Pas un intermédiaire qui répartit les commandes sur
+          un réseau d'ateliers dont tu ne sauras pas lequel a imprimé la tienne, ni avec quel filament.
         </li>
         <li>
           <strong>Que devient ton fichier ?</strong> Ici, trente jours s'il n'est jamais commandé, deux

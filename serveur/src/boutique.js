@@ -87,6 +87,7 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
 
   const q = {
     imprimante: db.prepare('SELECT * FROM imprimantes WHERE id = ?'),
+    imprimantePublic: db.prepare('SELECT * FROM imprimantes WHERE id_public = ?'),
     imprimantes: db.prepare('SELECT * FROM imprimantes ORDER BY plateau_x_mm * plateau_y_mm, id'),
     fichier: db.prepare('SELECT * FROM fichiers_stl WHERE id = ?'),
     commande: db.prepare('SELECT * FROM commandes WHERE id = ?'),
@@ -121,8 +122,10 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
   const fichierPublic = (f) => ({ id: f.uuid, nom: f.nom_origine, taille_octets: f.taille_octets, triangles: f.triangles,
     dims_mm: [f.dim_x_mm, f.dim_y_mm, f.dim_z_mm], volume_mm3: f.volume_mm3, cree_le: f.cree_le, expire_le: f.expire_le,
     disponible: !!f.chemin });
-  const imprimantePublique = (i) => ({ id: i.id, nom: i.nom, plateau_mm: [i.plateau_x_mm, i.plateau_y_mm, i.plateau_z_mm],
-    buse_mm: i.buse_mm, disponible: !!i.disponible });
+  // Ce qu'une machine montre au-dehors : un plateau, une buse, et un identifiant neutre. Ni la marque,
+  // ni le modèle, ni l'identifiant interne dont l'agent se sert à la maison.
+  const imprimantePublique = (i) => ({ id: i.id_public, nom: i.nom,
+    plateau_mm: [i.plateau_x_mm, i.plateau_y_mm, i.plateau_z_mm], buse_mm: i.buse_mm, disponible: !!i.disponible });
 
   // galerie : projet d'origine d'un devis créé depuis la galerie, publication d'un devis par son auteur
   const galerieDe = (publicationId) => {
@@ -140,7 +143,8 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
       FROM devis_pieces p JOIN fichiers_stl f ON f.id = p.fichier_id WHERE p.devis_id = ? ORDER BY p.id`).all(d.id);
     const c = q.commandeDuDevis.get(d.id);
     return {
-      id: admin ? d.id : d.uuid, uuid: d.uuid, ref: ref(d.uuid), imprimante_id: d.imprimante_id, statut: d.statut, erreur: d.erreur,
+      id: admin ? d.id : d.uuid, uuid: d.uuid, ref: ref(d.uuid), statut: d.statut, erreur: d.erreur,
+      ...(admin ? { imprimante_id: d.imprimante_id } : {}),
       reglages: { remplissage_pct: d.remplissage_pct },
       poids_g: d.poids_g, duree_s: d.duree_s, nb_couches: d.nb_couches,
       prix_matiere_cts: d.prix_matiere_cts, livraison_cts: d.livraison_cts,
@@ -390,7 +394,8 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
   rc.post('/devis', connecte, (req, res) => {
     const { imprimante_id: impId, reglages, pieces, ...reste } = req.body || {};
     if (Object.keys(reste).length) return res.status(400).json({ erreur: 'champ_inconnu' });
-    const imp = typeof impId === 'string' ? q.imprimante.get(impId) : null;
+    // l'identifiant attendu est celui que /imprimantes a donné : le public, jamais l'interne
+    const imp = typeof impId === 'string' ? q.imprimantePublic.get(impId) : null;
     if (!imp || !imp.disponible) return res.status(400).json({ erreur: 'imprimante_indisponible' });
     // couches_surface et proprete : envoyés par les pages d'avant le profil ISO 2768-m (encore en cache), ignorés
     const { remplissage_pct: remp, couches_surface: _couches, proprete: _proprete, ...autres } = reglages || {};
@@ -706,7 +711,7 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
     const pieces = piecesDuProjet(d.id);
     const photos = photosPubliques(pu);
     return { id: pu.uuid, titre: pu.titre, auteur: pu.pseudo, cree_le: pu.cree_le, choisie: pu.choisie,
-      imprimante_id: d.imprimante_id, poids_g: d.poids_g, duree_s: d.duree_s, prix_matiere_cts: d.prix_matiere_cts,
+      poids_g: d.poids_g, duree_s: d.duree_s, prix_matiere_cts: d.prix_matiere_cts,
       reglages: { remplissage_pct: d.remplissage_pct },
       disponible: pieces.every((p) => p.chemin),
       ajustable: !!pu.partage_stl,          // peut s'ouvrir dans l'atelier (STL partagés)
@@ -1345,7 +1350,10 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
       FROM clients cl ORDER BY cl.id DESC LIMIT 500`).all());
   });
 
-  ra.get('/imprimantes', (req, res) => res.json(q.imprimantes.all().map(imprimantePublique)));
+  // L'admin, lui, voit l'identifiant interne : c'est celui de la machine chez moi, celui que l'agent
+  // emploie, et celui que PATCH attend.
+  ra.get('/imprimantes', (req, res) => res.json(q.imprimantes.all()
+    .map((i) => ({ ...imprimantePublique(i), id: i.id, id_public: i.id_public }))));
 
   ra.patch('/imprimantes/:id', confirme, (req, res) => {
     const i = q.imprimante.get(String(req.params.id));

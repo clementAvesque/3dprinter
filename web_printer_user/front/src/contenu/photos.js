@@ -3,7 +3,7 @@
 //
 // POURQUOI DE VRAIES PHOTOS. Les illustrations du site sont des SVG dessinés à la main : propres,
 // légères, mais génériques — aucune ne prouve qu'une machine existe. Une photo d'une pièce sortie de
-// cette Kobra est une image que personne d'autre au monde n'a : elle est indexable dans Google Images,
+// cette machine est une image que personne d'autre au monde n'a : elle est indexable dans Google Images,
 // qui amène ses propres visiteurs, et c'est un signal d'expérience vécue, le premier E de E-E-A-T.
 // C'est pour ça qu'aucune image de banque n'a sa place ici : une photo achetée dirait le contraire de
 // ce qu'une photo est censée prouver, et un visiteur qui s'en aperçoit ne revient pas.

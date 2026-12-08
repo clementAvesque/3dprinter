@@ -317,13 +317,13 @@ test('STL : envoi, lecture par son propriétaire seulement, refus du reste', asy
 
 test('devis : réglages bornés, pièce trop grande refusée, fichier d\'un autre refusé', async () => {
   const reglages = { remplissage_pct: 15 };
-  const ok = await alice.req('POST', '/devis', { imprimante_id: 'kobra-1', reglages, pieces: [{ fichier_id: fichierId, quantite: 2, pos_mm: [10, 10] }] });
+  const ok = await alice.req('POST', '/devis', { imprimante_id: 'fdm-1', reglages, pieces: [{ fichier_id: fichierId, quantite: 2, pos_mm: [10, 10] }] });
   assert.equal(ok.statut, 201, JSON.stringify(ok.json));
   assert.equal(ok.json.statut, 'attente');
   assert.deepEqual(ok.json.reglages, { remplissage_pct: 15 }, 'seul le remplissage se règle');
   assert.equal(ok.json.pieces[0].quantite, 2);
   // page d'avant le profil ISO 2768-m (encore en cache) : couches de surface et propreté acceptées mais ignorées
-  const ancien = await alice.req('POST', '/devis', { imprimante_id: 'kobra-1', reglages: { remplissage_pct: 20, couches_surface: 2, proprete: 'rapide' },
+  const ancien = await alice.req('POST', '/devis', { imprimante_id: 'fdm-1', reglages: { remplissage_pct: 20, couches_surface: 2, proprete: 'rapide' },
     pieces: [{ fichier_id: fichierId, quantite: 1 }] });
   assert.equal(ancien.statut, 201, JSON.stringify(ancien.json));
   assert.deepEqual({ ...srv.db.prepare('SELECT remplissage_pct, couches_surface, proprete_mm FROM devis WHERE uuid = ?').get(ancien.json.id) },
@@ -331,13 +331,13 @@ test('devis : réglages bornés, pièce trop grande refusée, fichier d\'un autr
   srv.db.prepare('DELETE FROM devis_pieces WHERE devis_id = (SELECT id FROM devis WHERE uuid = ?)').run(ancien.json.id);
   srv.db.prepare('DELETE FROM devis WHERE uuid = ?').run(ancien.json.id);
   for (const r of [{ ...reglages, remplissage_pct: 3 }, { ...reglages, remplissage_pct: 101 }, { ...reglages, remplissage_pct: 15.5 }, { ...reglages, autre: 1 }]) {
-    assert.equal((await alice.req('POST', '/devis', { imprimante_id: 'kobra-1', reglages: r, pieces: [{ fichier_id: fichierId, quantite: 1 }] })).statut, 400);
+    assert.equal((await alice.req('POST', '/devis', { imprimante_id: 'fdm-1', reglages: r, pieces: [{ fichier_id: fichierId, quantite: 1 }] })).statut, 400);
   }
   const gros = await alice.req('POST', '/fichiers', envoiStl('gros.stl', cube(300)));
-  const r = await alice.req('POST', '/devis', { imprimante_id: 'kobra-1', reglages, pieces: [{ fichier_id: gros.json.id, quantite: 1 }] });
+  const r = await alice.req('POST', '/devis', { imprimante_id: 'fdm-1', reglages, pieces: [{ fichier_id: gros.json.id, quantite: 1 }] });
   assert.equal(r.json.erreur, 'piece_trop_grande');
   const bob = await clientVerifie('bob3@test.local');
-  assert.equal((await bob.req('POST', '/devis', { imprimante_id: 'kobra-1', reglages, pieces: [{ fichier_id: fichierId, quantite: 1 }] })).json.erreur, 'fichier_inconnu');
+  assert.equal((await bob.req('POST', '/devis', { imprimante_id: 'fdm-1', reglages, pieces: [{ fichier_id: fichierId, quantite: 1 }] })).json.erreur, 'fichier_inconnu');
   assert.equal((await alice.req('GET', '/devis')).json.length, 1);
 });
 
@@ -348,7 +348,7 @@ test('découpe : le serveur découpe le devis -> poids, prix, aperçu réservé 
   carol.csrf = cx.json.csrf;
   const f = await carol.req('POST', '/fichiers', envoiStl('cube.stl', cube(20)));
   const reglages = { remplissage_pct: 15 };
-  const creer = (r, quantite = 2) => carol.req('POST', '/devis', { imprimante_id: 'kobra-1', reglages: { ...reglages, ...r },
+  const creer = (r, quantite = 2) => carol.req('POST', '/devis', { imprimante_id: 'fdm-1', reglages: { ...reglages, ...r },
     pieces: [{ fichier_id: f.json.id, quantite }] });
 
   const ok = await creer({});
@@ -436,7 +436,7 @@ test('multiplicateur de taille : STL en mètres (Blender) x1000 -> pièce à la 
   const f = await carol.req('POST', '/fichiers', envoiStl('blender.stl', cube(0.02)));     // 20 mm exportés en mètres
   assert.equal(f.statut, 201, 'un STL minuscule est accepté au dépôt');
   const reglages = { remplissage_pct: 15 };
-  const creer = (echelle) => carol.req('POST', '/devis', { imprimante_id: 'kobra-1', reglages,
+  const creer = (echelle) => carol.req('POST', '/devis', { imprimante_id: 'fdm-1', reglages,
     pieces: [{ fichier_id: f.json.id, quantite: 1, ...(echelle === undefined ? {} : { echelle }) }] });
 
   assert.equal((await creer()).json.erreur, 'piece_trop_petite', 'sans multiplicateur : 0,02 mm');
@@ -451,7 +451,7 @@ test('multiplicateur de taille : STL en mètres (Blender) x1000 -> pièce à la 
   assert.match(gcodeDuDevis(d.id), /; support_threshold_angle = 30\n/, 'supports sous les surfaces à moins de 30° seulement');
   // trop grande une fois agrandie
   const g = await carol.req('POST', '/fichiers', envoiStl('cm.stl', cube(20)));
-  assert.equal((await carol.req('POST', '/devis', { imprimante_id: 'kobra-1', reglages,
+  assert.equal((await carol.req('POST', '/devis', { imprimante_id: 'fdm-1', reglages,
     pieces: [{ fichier_id: g.json.id, quantite: 1, echelle: 25.4 }] })).json.erreur, 'piece_trop_grande');
   for (const { id } of srv.db.prepare("SELECT id FROM devis WHERE statut IN ('attente', 'decoupe') AND client_id = (SELECT id FROM clients WHERE email = 'carol@test.local')").all()) {
     await devisDecoupe(carol, id);
@@ -469,7 +469,7 @@ test('contour d\'adhérence : aucun à partir de 10 x 5 cm, sinon celui du profi
   carol.csrf = (await carol.req('POST', '/connexion', { email: 'carol@test.local', motdepasse: 'un-mot-de-passe-solide' })).json.csrf;
   const grande = await carol.req('POST', '/fichiers', envoiStl('plaque.stl', pave(120, 60, 10)));
   const petite = await carol.req('POST', '/fichiers', envoiStl('picot.stl', pave(10, 10, 20)));
-  const creer = (remplissage_pct) => carol.req('POST', '/devis', { imprimante_id: 'kobra-1', reglages: { remplissage_pct },
+  const creer = (remplissage_pct) => carol.req('POST', '/devis', { imprimante_id: 'fdm-1', reglages: { remplissage_pct },
     pieces: [{ fichier_id: grande.json.id, quantite: 1 }, { fichier_id: petite.json.id, quantite: 2 }] });
 
   const d = await devisDecoupe(carol, (await creer(20)).json.id);
@@ -488,7 +488,7 @@ test('suppression d\'un devis : devis, STL (base + disque) et gcode effacés ; S
   carol.csrf = (await carol.req('POST', '/connexion', { email: 'carol@test.local', motdepasse: 'un-mot-de-passe-solide' })).json.csrf;
   const reglages = { remplissage_pct: 15 };
   const envoyer = async (nom) => (await carol.req('POST', '/fichiers', envoiStl(nom, cube(12)))).json.id;
-  const creer = async (fichiers) => (await devisDecoupe(carol, (await carol.req('POST', '/devis', { imprimante_id: 'kobra-1', reglages,
+  const creer = async (fichiers) => (await devisDecoupe(carol, (await carol.req('POST', '/devis', { imprimante_id: 'fdm-1', reglages,
     pieces: fichiers.map((id) => ({ fichier_id: id, quantite: 1 })) })).json.id));
 
   const seul = await envoyer('seul.stl'), partage = await envoyer('partage.stl');
@@ -518,6 +518,32 @@ test('suppression d\'un devis : devis, STL (base + disque) et gcode effacés ; S
   // en supprimant le dernier devis qui l'utilise, il part aussi
   assert.equal((await carol.req('DELETE', `/devis/${d2.id}`)).statut, 200);
   assert.equal(fichierDisque(partage), undefined);
+});
+
+test('boutique : rien de public ne dit quelle machine imprime', async () => {
+  // La marque et le modele de l'imprimante ne sortent pas du serveur. Ce qu'un client a besoin de
+  // savoir, c'est le plateau et la buse ; l'identifiant interne, lui, est celui dont l'agent se sert
+  // a la maison et n'a rien a faire dans une reponse publique.
+  const liste = await new Client().req('GET', '/imprimantes');
+  assert.equal(liste.statut, 200);
+  assert.ok(liste.json.length >= 1, 'aucune imprimante annoncee');
+  for (const i of liste.json) {
+    assert.match(i.id, /^fdm-\d+$/, JSON.stringify(i));
+    assert.ok(Array.isArray(i.plateau_mm) && i.buse_mm > 0, 'le plateau et la buse restent publics');
+    assert.doesNotMatch(JSON.stringify(i), /kobra|anycubic/i, JSON.stringify(i));
+  }
+  // l'identifiant interne n'est pas accepte : le seul qui marche est celui qui a ete donne
+  const c = await clientVerifie('machine@test.local');
+  const f = await c.req('POST', '/fichiers', envoiStl('cube.stl', cube(20)));
+  const reglages = { remplissage_pct: 15 };
+  const piece = [{ fichier_id: f.json.id, quantite: 1 }];
+  assert.equal((await c.req('POST', '/devis', { imprimante_id: 'kobra-1', reglages, pieces: piece })).json.erreur,
+    'imprimante_indisponible');
+  const d = await c.req('POST', '/devis', { imprimante_id: 'fdm-1', reglages, pieces: piece });
+  assert.equal(d.statut, 201, JSON.stringify(d.json));
+  // et le devis qu'on lui rend ne la nomme pas davantage
+  assert.doesNotMatch(JSON.stringify(d.json), /kobra|anycubic/i, 'le devis nomme la machine');
+  assert.equal(d.json.imprimante_id, undefined, "l'identifiant interne part avec le devis");
 });
 
 test('adresses : ajout, liste, suppression', async () => {
@@ -651,7 +677,7 @@ test('galerie : l\'auteur publie un projet validé sous un pseudo, un autre clie
   const auteur = await clientDirect('auteur@test.local');
   const reglages = { remplissage_pct: 20 };
   const f = await auteur.req('POST', '/fichiers', envoiStl('support-velo.stl', cube(15)));
-  const d = await devisDecoupe(auteur, (await auteur.req('POST', '/devis', { imprimante_id: 'kobra-1', reglages,
+  const d = await devisDecoupe(auteur, (await auteur.req('POST', '/devis', { imprimante_id: 'fdm-1', reglages,
     pieces: [{ fichier_id: f.json.id, quantite: 3 }] })).json.id);
   assert.equal(d.statut, 'pret', d.erreur);
   const publier = (titre = 'Support de vélo') => auteur.req('POST', `/devis/${d.id}/publier`, { titre });
@@ -694,20 +720,20 @@ test('galerie : l\'auteur publie un projet validé sous un pseudo, un autre clie
   assert.equal(stl.statut, 200);
   assert.equal(Buffer.from(await stl.res.arrayBuffer()).length, cube(15).length);
   assert.equal((await visiteur.req('GET', `/galerie/${projet.id}/pieces/2`)).statut, 404);
-  const ajuste = await autre.req('POST', '/devis', { imprimante_id: 'kobra-1', reglages: { ...reglages, remplissage_pct: 40 },
+  const ajuste = await autre.req('POST', '/devis', { imprimante_id: 'fdm-1', reglages: { ...reglages, remplissage_pct: 40 },
     pieces: [{ projet_id: projet.id, piece: 1, quantite: 1, echelle: 2 }] });
   assert.equal(ajuste.statut, 201, JSON.stringify(ajuste.json));
   assert.equal(ajuste.json.galerie.id, projet.id);
   assert.equal(ajuste.json.pieces[0].fichier_id, null, 'le fichier reste celui de l\'auteur');
   assert.deepEqual(ajuste.json.pieces[0].dims_mm, [30, 30, 30]);
-  assert.equal((await autre.req('POST', '/devis', { imprimante_id: 'kobra-1', reglages,
+  assert.equal((await autre.req('POST', '/devis', { imprimante_id: 'fdm-1', reglages,
     pieces: [{ projet_id: projet.id, piece: 9, quantite: 1 }] })).json.erreur, 'projet_inconnu');
   assert.equal((await devisDecoupe(autre, ajuste.json.id)).statut, 'pret', 'découpé avec la taille ajustée');
   assert.equal((await autre.req('DELETE', `/devis/${ajuste.json.id}`)).statut, 200);
   // publication d'avant le partage des STL : aperçu seul, pas d'ouverture dans l'atelier
   srv.db.prepare('UPDATE publications SET partage_stl = 0 WHERE uuid = ?').run(projet.id);
   assert.equal((await visiteur.req('GET', `/galerie/${projet.id}/pieces/1`)).statut, 404);
-  assert.equal((await autre.req('POST', '/devis', { imprimante_id: 'kobra-1', reglages,
+  assert.equal((await autre.req('POST', '/devis', { imprimante_id: 'fdm-1', reglages,
     pieces: [{ projet_id: projet.id, piece: 1, quantite: 1 }] })).json.erreur, 'projet_inconnu');
   srv.db.prepare('UPDATE publications SET partage_stl = 1 WHERE uuid = ?').run(projet.id);
 
@@ -888,7 +914,7 @@ test('pièce presque aussi grande que le plateau : refusée avant la découpe (b
   const c = await clientDirect('marges@test.local');
   const reglages = { remplissage_pct: 15 };
   const f = await c.req('POST', '/fichiers', envoiStl('long.stl', cube(10)));
-  const devis = (echelle) => c.req('POST', '/devis', { imprimante_id: 'kobra-1', reglages, pieces: [{ fichier_id: f.json.id, quantite: 1, echelle }] });
+  const devis = (echelle) => c.req('POST', '/devis', { imprimante_id: 'fdm-1', reglages, pieces: [{ fichier_id: f.json.id, quantite: 1, echelle }] });
   assert.equal((await devis(23.8)).json.erreur, 'piece_trop_grande', '238 mm sur un plateau de 250 : refusée (cas du dragon)');
   const ok = await devis(22.9);
   assert.equal(ok.statut, 201, '229 mm : acceptée');
@@ -899,7 +925,7 @@ test('suppression du compte : le devis rattaché à une commande impayée est ef
   const c = await clientDirect('orphelin@test.local');
   const reglages = { remplissage_pct: 15 };
   const f = await c.req('POST', '/fichiers', envoiStl('cube.stl', cube(20)));
-  const d = await devisDecoupe(c, (await c.req('POST', '/devis', { imprimante_id: 'kobra-1', reglages,
+  const d = await devisDecoupe(c, (await c.req('POST', '/devis', { imprimante_id: 'fdm-1', reglages,
     pieces: [{ fichier_id: f.json.id, quantite: 1 }] })).json.id);
   assert.equal(d.statut, 'pret', d.erreur);
   const devisId = interne('devis', d.id);

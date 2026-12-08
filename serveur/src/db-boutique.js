@@ -4,9 +4,12 @@
 // Les comptes clients sont séparés des comptes admin (table utilisateurs) : une session client ne
 // donne jamais accès à l'API admin.
 
+// L'identifiant interne d'une imprimante est celui dont l'agent se sert à la maison, et le profil de
+// découpe porte le nom du modèle : ni l'un ni l'autre n'a à sortir d'ici. Le site ne voit que
+// `id_public` et un nom sans marque — le plateau et la buse sont ce qui intéresse un client, la machine
+// qui les porte ne le regarde pas.
 const IMPRIMANTES_DEFAUT = [
-  // Kobra 3 : plateau 250 x 250 x 260 mm, buse 0,4 mm
-  { id: 'kobra-1', nom: 'Kobra 3', x: 250, y: 250, z: 260, buse: 0.4, profil: 'kobra3' },
+  { id: 'kobra-1', public: 'fdm-1', nom: 'Imprimante FDM', x: 250, y: 250, z: 260, buse: 0.4, profil: 'kobra3' },
 ];
 
 // Plaques (table lots) : un plateau imprimé d'un coup. Étape 1 : une plaque par devis d'une commande validée ;
@@ -103,9 +106,11 @@ function schemaBoutique(db) {
     );
     CREATE INDEX IF NOT EXISTS adresses_client ON adresses(client_id);
 
-    -- même identifiant que la machine de l'agent (ex. kobra-1)
+    -- id : même identifiant que la machine de l'agent, interne et jamais servi au client
+    -- id_public : le seul que le site connaisse (src/boutique.js, imprimantePublique)
     CREATE TABLE IF NOT EXISTS imprimantes (
       id            TEXT PRIMARY KEY,
+      id_public     TEXT UNIQUE,
       nom           TEXT NOT NULL,
       plateau_x_mm  INTEGER NOT NULL,
       plateau_y_mm  INTEGER NOT NULL,
@@ -354,9 +359,29 @@ function schemaBoutique(db) {
     `);
   }
 
+  // identifiant neutre, le seul que le site donne (bases d'avant : ajouté ici). L'index est à part :
+  // SQLite n'accepte pas UNIQUE dans un ALTER TABLE ADD COLUMN.
+  ajouterColonne('imprimantes', 'id_public', 'TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS imprimantes_public ON imprimantes(id_public)');
+
   const inserer = db.prepare(`INSERT OR IGNORE INTO imprimantes
-    (id, nom, plateau_x_mm, plateau_y_mm, plateau_z_mm, buse_mm, profil_orca, disponible) VALUES (?, ?, ?, ?, ?, ?, ?, 1)`);
-  for (const i of IMPRIMANTES_DEFAUT) inserer.run(i.id, i.nom, i.x, i.y, i.z, i.buse, i.profil);
+    (id, id_public, nom, plateau_x_mm, plateau_y_mm, plateau_z_mm, buse_mm, profil_orca, disponible)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`);
+  for (const i of IMPRIMANTES_DEFAUT) inserer.run(i.id, i.public, i.nom, i.x, i.y, i.z, i.buse, i.profil);
+
+  // Bases d'avant `id_public` : la marque était dans `nom`, que /api/client/imprimantes servait à tous,
+  // et l'identifiant interne partait avec chaque devis et chaque projet de la galerie. On efface la
+  // marque du nom et on donne à chaque machine l'identifiant neutre que le site emploiera désormais.
+  db.exec("UPDATE imprimantes SET nom = 'Imprimante FDM' WHERE nom LIKE '%Kobra%' OR nom LIKE '%Anycubic%'");
+  const pris = new Set(db.prepare('SELECT id_public FROM imprimantes WHERE id_public IS NOT NULL')
+    .all().map((r) => r.id_public));
+  let n = 0;
+  for (const i of db.prepare('SELECT id FROM imprimantes WHERE id_public IS NULL ORDER BY id').all()) {
+    while (pris.has(`fdm-${n + 1}`)) n += 1;
+    n += 1;
+    pris.add(`fdm-${n}`);
+    db.prepare('UPDATE imprimantes SET id_public = ? WHERE id = ?').run(`fdm-${n}`, i.id);
+  }
 }
 
 module.exports = { schemaBoutique, reparerNom };
