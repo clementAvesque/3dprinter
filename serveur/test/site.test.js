@@ -312,14 +312,17 @@ test("site : l'atelier reste une application, pas une page à lire", { skip: !co
 
 // ------------------------------------------------------------------ données structurées
 
-// JSON.parse rend les « < » échappés en \u003c par enScript (front/src/donnees-structurees.js) :
+// Tous les nœuds déclarés par la page, les @graph dépaquetés : ce qui compte est ce qu'elle déclare,
+// pas la façon dont les blocs les regroupent (le graphe commun d'index.html en est un, celui de la page
+// aussi). JSON.parse rend les « < » échappés en \u003c par enScript (front/src/donnees-structurees.js) :
 // rien à défaire ici.
 const jsonLd = (corps) => [...corps.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)]
-  .map((m) => JSON.parse(m[1]));
+  .map((m) => JSON.parse(m[1]))
+  .flatMap((d) => d['@graph'] || [d]);
 
 test('site : le prix annoncé aux moteurs est celui de la page', { skip: !compile && 'site non compilé' }, async () => {
   const { corps } = await demander('/');
-  const service = jsonLd(corps).flatMap((d) => d['@graph'] || [d]).find((n) => n['@type'] === 'Service');
+  const service = jsonLd(corps).find((n) => n['@type'] === 'Service');
   assert.ok(service, 'aucun nœud Service dans les données structurées');
   const prix = service.offers.priceSpecification;
   assert.equal(prix.price, '0.20');            // serveur/src/config.js : prixGrammeCts = 20
@@ -352,6 +355,36 @@ test('site : les questions ne débordent pas sur les autres pages',
       const trouvee = jsonLd((await demander(p)).corps).find((d) => d['@type'] === 'FAQPage');
       assert.equal(trouvee, undefined, p);
     }
+  });
+
+test("site : chaque page écrite dit ce qu'elle est, et le chemin qui y mène",
+  { skip: !compile && 'site non compilé' }, async () => {
+    // Un guide est un article : il est lu pour lui-même, il est signé et daté. Les CGV sont une page,
+    // pas un article. Le fil d'Ariane est ce qui remplace, sous le titre d'un résultat, l'adresse brute
+    // par un chemin lisible.
+    for (const [chemin, type, titre] of [
+      ['/prix-impression-3d', 'Article', "Prix d'une impression 3D"],
+      ['/projets-iot', 'Article', 'Création de projets IoT'],
+      ['/cgv', 'WebPage', 'Conditions générales de vente'],
+    ]) {
+      const noeuds = jsonLd((await demander(chemin)).corps);
+      const page = noeuds.find((d) => d['@type'] === type);
+      assert.ok(page, `${chemin} : aucun nœud ${type}`);
+      assert.equal(page[type === 'Article' ? 'headline' : 'name'], titre);
+      assert.equal(page.url, `https://printable-3d.fr${chemin}`);
+      assert.match(page.dateModified, /^\d{4}-\d{2}-\d{2}$/);
+      // l'auteur n'est pas redécrit à chaque page : il renvoie à l'éditeur du graphe commun
+      if (type === 'Article') assert.equal(page.author['@id'], 'https://printable-3d.fr/#editeur');
+      const fil = noeuds.find((d) => d['@type'] === 'BreadcrumbList');
+      assert.ok(fil, `${chemin} : aucun fil d'Ariane`);
+      assert.deepEqual(fil.itemListElement.map((e) => e.item),
+        ['https://printable-3d.fr/', `https://printable-3d.fr${chemin}`]);
+      assert.equal(fil.itemListElement[1].name, titre);
+    }
+    // l'accueil est le début du chemin, pas une étape : il n'a pas de fil, et il n'est pas un article
+    const accueil = jsonLd((await demander('/')).corps);
+    assert.equal(accueil.find((d) => d['@type'] === 'BreadcrumbList'), undefined);
+    assert.equal(accueil.find((d) => d['@type'] === 'Article'), undefined);
   });
 
 // ------------------------------------------------------------------ galerie (rendue à la demande)
@@ -423,9 +456,40 @@ test('galerie : la page d\'un projet porte son titre, sa description et son bali
     assert.equal(oeuvre.datePublished, '2026-11-18');
     assert.equal(oeuvre.weight.value, 41.7);
     assert.equal(oeuvre.width.value, 48.5);
+    // Les images annoncées sont celles que la page montre : les photos de l'auteur s'il en a déposé,
+    // sinon la vue que le serveur dessine d'après son fichier d'impression (src/vue-stl.js). Adresses
+    // absolues et dimensions annoncées : la recherche d'images ne retient pas une image sans format.
+    assert.equal(oeuvre.image.length, 1);
+    assert.equal(oeuvre.image[0].url,
+      `https://printable-3d.fr/api/client/galerie/${PROJET_ID}/pieces/1/vue`);
+    assert.ok(oeuvre.image[0].width > 0 && oeuvre.image[0].height > 0, 'image sans dimensions');
+    const fil = jsonLd(r.corps).find((d) => d['@type'] === 'BreadcrumbList');
+    assert.ok(fil, "aucun fil d'Ariane sur la page du projet");
+    assert.deepEqual(fil.itemListElement.map((e) => e.name), ['Accueil', 'Galerie', TITRE]);
+    assert.equal(fil.itemListElement[2].item, `https://printable-3d.fr/galerie/${PROJET_ID}`);
     // et la page montre bien ce que le balisage annonce
     const texte = texteServi(r.corps);
     for (const m of [TITRE, 'Clem_3D', '41,7', '18 novembre 2026']) assert.ok(texte.includes(m), m);
+  });
+
+test('galerie : la liste balisée est celle que la page affiche',
+  { skip: !compile && 'site non compilé' }, async () => {
+    const { corps } = await demander('/galerie');
+    const noeuds = jsonLd(corps);
+    const page = noeuds.find((d) => d['@type'] === 'CollectionPage');
+    assert.ok(page, 'aucune CollectionPage sur /galerie');
+    assert.equal(page.url, 'https://printable-3d.fr/galerie');
+    const liste = page.mainEntity;
+    assert.equal(liste['@type'], 'ItemList');
+    // un projet retiré par son auteur n'y est pas : le balisage ne promet que ce que la page montre
+    assert.equal(liste.numberOfItems, 1);
+    assert.equal(liste.itemListElement.length, 1);
+    assert.equal(liste.itemListElement[0].position, 1);
+    assert.equal(liste.itemListElement[0].name, TITRE);
+    assert.equal(liste.itemListElement[0].url, `https://printable-3d.fr/galerie/${PROJET_ID}`);
+    const fil = noeuds.find((d) => d['@type'] === 'BreadcrumbList');
+    assert.ok(fil, "aucun fil d'Ariane sur /galerie");
+    assert.deepEqual(fil.itemListElement.map((e) => e.name), ['Accueil', 'Galerie']);
   });
 
 test('galerie : un projet inconnu ou retiré répond 404', { skip: !compile && 'site non compilé' }, async () => {
