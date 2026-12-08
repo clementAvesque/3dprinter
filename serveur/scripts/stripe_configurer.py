@@ -76,6 +76,13 @@ def main():
         print("\n/!\\ Clé RÉELLE : les clients paieront vraiment. Les CGV et mentions légales doivent être en place.")
         if input("Tape REEL pour continuer : ").strip() != "REEL":
             arreter("Annulé. Utilise d'abord la clé de test (sk_test_...).")
+    elif cle.startswith("sk_org"):
+        arreter("C'est une clé d'ORGANISATION (sk_org...), faite pour piloter plusieurs comptes Stripe à la "
+                "fois ; Stripe déconseille de s'en servir quand on n'en a qu'un, et elle réclame un en-tête "
+                "Stripe-Context que ce serveur n'envoie pas.\n"
+                "        La bonne clé est celle du compte : dashboard.stripe.com/apikeys, le compte "
+                "sélectionné (pas la vue « organisation »), l'interrupteur « mode test » éteint, puis "
+                "« Clés standard » > révéler la clé secrète. Elle commence par sk_live_.")
     elif not cle.startswith("sk_test_"):
         arreter("Une clé secrète Stripe commence par « sk_test_ » (test) ou « sk_live_ » (réel). "
                 "Les clés « pk_ » (publiques) et « rk_ » (restreintes) ne conviennent pas.")
