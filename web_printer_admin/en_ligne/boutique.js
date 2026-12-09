@@ -428,6 +428,18 @@ async function chargerPlaques() {
         await agirPlaque(p, 'classer', `Plaque ${p.numero} classée sans impression`);
       });
     }
+    // même plateau, redecoupé par Orca avec les réglages actuels du serveur : après un changement de profil,
+    // ou pour obtenir un autre rangement du plateau. Une plaque de plus ; celle-ci ne bouge pas.
+    if (p.statut !== 'annulee') {
+      bouton('Régénérer', 'fantome', async () => {
+        if (!confirm(`Régénérer la plaque ${p.numero} ?\n\nOrca la redécoupe avec les réglages actuels du serveur, `
+          + 'et une nouvelle plaque est créée. Celle-ci ne bouge pas : à toi de la classer ou de l\'annuler.')) return;
+        const r = await api('POST', B(`/plaques/${p.id}/regenerer`), {});
+        if (!r.ok) { toast(texteErreur(r.json), true); return; }
+        toast(`Nouvelle plaque ${r.json.reprise} : ${r.json.pieces} pièce${r.json.pieces > 1 ? 's' : ''}, découpe en cours.`);
+        await chargerPlaques();
+      });
+    }
     return tr;
   }), 'Aucune plaque : elles sont créées quand tu valides une commande.', 6);
 }

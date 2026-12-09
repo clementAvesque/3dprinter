@@ -430,7 +430,10 @@ function creerPlaques({ config, db, hub, journal, quandImprimee = async () => {}
   // Toute la plaque redemandée (07/12) : pas de découpe du tout, on reprend le gcode déjà fait — celui que
   // le client peut télécharger. Le redécouper donnerait un plateau différent (rangement d'Orca, profil qui a
   // pu changer entre-temps) pour exactement le même contenu, et ferait attendre l'admin pour rien.
-  function creerReprise(l, choisies, { marquerRatees = true, motif = 'reprise' } = {}) {
+  // redecouper : ne pas reprendre le gcode d'origine même quand le contenu est identique. C'est tout
+  // l'intérêt d'une régénération demandée à la main — on veut justement le profil du serveur tel qu'il est
+  // aujourd'hui, et le rangement du plateau qu'Orca en tire.
+  function creerReprise(l, choisies, { marquerRatees = true, motif = 'reprise', redecouper = false } = {}) {
     const source = db.prepare('SELECT * FROM devis WHERE id = ?').get(devisDecoupe(l));
     const lp = db.prepare('SELECT * FROM lot_pieces WHERE lot_id = ? LIMIT 1').get(l.id);
     const now = Date.now();
@@ -447,7 +450,7 @@ function creerPlaques({ config, db, hub, journal, quandImprimee = async () => {}
     db.exec('BEGIN');
     try {
       // --- plaque entière : copie du gcode, prête tout de suite
-      if (memeContenu && gcodeIntact) {
+      if (memeContenu && gcodeIntact && !redecouper) {
         const id = Number(db.prepare(`INSERT INTO lots (imprimante_id, proprete_mm, statut, gcode_chemin, duree_s, cree_le,
           reprise_de, devis_reprise_id) VALUES (?, ?, 'a_envoyer', ?, ?, ?, ?, ?)`)
           .run(l.imprimante_id, l.proprete_mm, source.gcode_chemin, source.duree_s, now, l.id, l.devis_reprise_id).lastInsertRowid);
@@ -537,6 +540,28 @@ function creerPlaques({ config, db, hub, journal, quandImprimee = async () => {}
     }
     if (reprise) setImmediate(() => travail().catch(() => {}));
     return { ...vue(q.plaque.get(l.id)), range, reprise: reprise ? numero(reprise) : null };
+  }
+
+  // régénérer la plaque entière en la faisant REDÉCOUPER par Orca avec les réglages du serveur tels
+  // qu'ils sont maintenant : profil, hauteur de couche, tolérances. Sans ça, une plaque entière redemandée
+  // reprend simplement le gcode déjà découpé (voir creerReprise) — le bon réflexe quand rien n'a changé,
+  // inutile quand on a justement changé le profil ou qu'on veut un autre rangement du plateau.
+  //
+  // Le remplissage et les couches de surface ne bougent pas : ce sont les choix du client, et il les a payés.
+  // Le contenu est lu dans lot_pieces, pas dans le gcode : ça marche aussi pendant une découpe.
+  // La plaque d'origine ne bouge pas et n'est pas marquée ratée : c'est une plaque de plus.
+  async function regenerer(id) {
+    const l = exiger(id);
+    if (l.statut === 'annulee') throw new ErreurPlaque(409, 'statut_incompatible', 'plaque annulée');
+    const choisies = new Map();
+    for (const lp of db.prepare('SELECT devis_piece_id, quantite FROM lot_pieces WHERE lot_id = ?').all(l.id)) {
+      choisies.set(lp.devis_piece_id, (choisies.get(lp.devis_piece_id) || 0) + lp.quantite);
+    }
+    if (!choisies.size) throw new ErreurPlaque(409, 'aucune_piece', 'plaque sans pièce : rien à redécouper');
+    const nouvelle = creerReprise(l, choisies, { marquerRatees: false, motif: 'régénération', redecouper: true });
+    setImmediate(() => travail().catch(() => {}));
+    return { ...vue(q.plaque.get(l.id)), reprise: numero(nouvelle),
+      pieces: [...choisies.values()].reduce((a, b) => a + b, 0) };
   }
 
   // classer une plaque sans l'imprimer : l'admin la considère comme réglée. Les essais d'avant le paiement
@@ -653,6 +678,8 @@ function creerPlaques({ config, db, hub, journal, quandImprimee = async () => {}
   routes.post('/:id/valider', repondre((req) => valider(req.params.id, req.user.id, req.body?.bonnes)));
   // plaque réglée sans impression (voir classer())
   routes.post('/:id/classer', repondre((req) => classer(req.params.id, req.user.id)));
+  // même plateau, redécoupé avec les réglages actuels du serveur (voir regenerer())
+  routes.post('/:id/regenerer', repondre((req) => regenerer(req.params.id)));
   // pièces cochées dans l'onglet Plaques : une nouvelle plaque avec ces seuls exemplaires
   routes.post('/:id/refaire', repondre((req) => refaire(req.params.id, req.body?.objets)));
   routes.post('/:id/ratee', repondre((req) => rater(req.params.id)));
@@ -671,8 +698,8 @@ function creerPlaques({ config, db, hub, journal, quandImprimee = async () => {}
   }));
 
   return {
-    routes, creerPourCommande, annulerPourCommande, contenu, numero, valider, classer, refaire, rater, lancer,
-    travail, surEtat, objets,
+    routes, creerPourCommande, annulerPourCommande, contenu, numero, valider, classer, regenerer, refaire,
+    rater, lancer, travail, surEtat, objets,
     rattacherReprises, stlDePiece,
     // plaques d'une commande (fiche admin, bon de colis)
     deLaCommande: (commandeId) => q.plaquesDe.all(commandeId).map((l) => ({ id: l.id, numero: numero(l.id), statut: l.statut,

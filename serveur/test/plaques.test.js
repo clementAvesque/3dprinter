@@ -452,3 +452,36 @@ test('classée : refusée en cours d\'impression et sur une plaque imprimée (qu
   await assert.rejects(() => plaques.classer(p, null), (e) => e.code === 'statut_incompatible');
   await assert.rejects(() => plaques.classer(999999, null), (e) => e.code === 'plaque_inconnue');
 });
+
+// « Régénérer » (onglet Plaques) : le même plateau, mais redécoupé avec les réglages du serveur tels
+// qu'ils sont maintenant. Sans ça, une plaque entière redemandée reprend le gcode déjà découpé.
+test('régénérer : la plaque entière est redécoupée, pas reprise telle quelle', async () => {
+  const c = commandeValidee('Noé');
+  const devisId = db.prepare('SELECT devis_id FROM commandes WHERE id = ?').get(c).devis_id;
+  const source = db.prepare('SELECT * FROM devis WHERE id = ?').get(devisId);
+  const [p] = plaques.creerPourCommande(c);
+  await attendre(() => plaque(p).statut === 'a_faire');
+
+  const r = await plaques.regenerer(p);
+  assert.equal(r.pieces, 2, 'tout le contenu de la plaque, lu dans lot_pieces (pas dans le gcode)');
+  const neuve = db.prepare('SELECT * FROM lots WHERE reprise_de = ? ORDER BY id DESC').get(p);
+  assert.equal(r.reprise, `P${String(neuve.id).padStart(4, '0')}`);
+  assert.equal(neuve.gcode_chemin, null, 'le gcode d\'origine n\'est pas repris : on veut une vraie découpe');
+  const interne = db.prepare('SELECT * FROM devis WHERE id = ?').get(neuve.devis_reprise_id);
+  assert.equal(interne.statut, 'attente', 'découpe en attente');
+  assert.equal(interne.reprise, 1, 'devis interne, jamais montré au client');
+
+  // les choix du client suivent la pièce : il les a choisis et payés
+  assert.equal(interne.remplissage_pct, source.remplissage_pct);
+  assert.equal(interne.couches_surface, source.couches_surface);
+  assert.equal(interne.proprete_mm, source.proprete_mm);
+
+  // la plaque de départ ne bouge pas et n'est pas marquée ratée : c'est une plaque de plus
+  assert.equal(plaque(p).statut, 'a_faire');
+  assert.equal(db.prepare('SELECT coalesce(sum(ratees), 0) n FROM lot_pieces WHERE lot_id = ?').get(p).n, 0);
+
+  // plaque annulée : plus rien à régénérer
+  db.prepare("UPDATE lots SET statut = 'annulee' WHERE id = ?").run(neuve.id);
+  await assert.rejects(() => plaques.regenerer(neuve.id), (e) => e.code === 'statut_incompatible');
+  await assert.rejects(() => plaques.regenerer(999999), (e) => e.code === 'plaque_inconnue');
+});
