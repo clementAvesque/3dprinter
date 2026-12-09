@@ -368,6 +368,10 @@ function schemaBoutique(db) {
   // La date est une borne, pas un interrupteur : une commande passée après est réelle, et relancer le
   // serveur ne change donc plus rien. Les factures d'essai changent de série (ESSAI-2026-000004) pour
   // que la numérotation des vraies commandes commence à 2026-000001, comme la loi le demande.
+  //
+  // Le marquage des lots sert à retrouver la période, pas à cacher du travail : les listes de plaques
+  // les montrent toutes (voir plaques.js), parce qu'un plateau posé avant la bascule reste à imprimer
+  // ou à valider. Ce qui repart de zéro, c'est l'argent.
   const BASCULE_REEL = Date.UTC(2026, 11, 8, 19, 0);
   ajouterColonne('commandes', 'essai', 'INTEGER NOT NULL DEFAULT 0');
   ajouterColonne('lots', 'essai', 'INTEGER NOT NULL DEFAULT 0');
