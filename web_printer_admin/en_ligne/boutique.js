@@ -419,6 +419,15 @@ async function chargerPlaques() {
     }
     if (p.statut === 'a_envoyer') bouton('Renvoyer', 'fantome', () => agirPlaque(p, 'renvoyer', `Plaque ${p.numero} : envoi relancé`));
     if (p.statut === 'imprimee') bouton('Valider…', 'primaire', async () => Plaques.montrer(p));
+    // plaque qu'on ne fera pas : elle sort du travail à faire sans passer par l'imprimante. Le serveur refuse
+    // de classer une plaque en cours d'impression ou déjà imprimée (celle-là a sa validation pièce par pièce).
+    if (['a_faire', 'a_envoyer'].includes(p.statut)) {
+      bouton('Classer sans imprimer', 'fantome', async () => {
+        if (!confirm(`Classer la plaque ${p.numero} sans l'imprimer ?\n\nElle passera en « validée » et sortira du travail à faire. `
+          + 'Le gcode déjà posé sur la machine n\'est pas supprimé : la machine n\'imprime que sur ordre.')) return;
+        await agirPlaque(p, 'classer', `Plaque ${p.numero} classée sans impression`);
+      });
+    }
     return tr;
   }), 'Aucune plaque : elles sont créées quand tu valides une commande.', 6);
 }

@@ -405,3 +405,50 @@ test('suppression d\'un fichier orphelin refusée par l\'agent : pas redemandée
   hub.refuser = null;
   assert.equal(demandes(), 1, 'redemandée au plus une fois par heure');
 });
+
+// « Classer sans imprimer » (bouton du panneau, onglet Plaques) : la plaque qu'on ne fera pas sort du
+// travail à faire sans passer par l'imprimante. À ne pas confondre avec la validation d'une impression.
+test('classée sans impression : la plaque sort du travail à faire, la commande suit, le gcode reste sur la machine', async () => {
+  const c = commandeValidee('Hubert');
+  const [p] = plaques.creerPourCommande(c);
+  await attendre(() => plaque(p).statut === 'a_faire');
+  const fichier = plaque(p).fichier_machine;
+  const avant = imprimees.length;
+
+  const v = await plaques.classer(p, null);
+  assert.equal(v.statut, 'validee');
+  const l = plaque(p);
+  assert.ok(l.valide_le, 'la date du classement est gardée');
+  assert.equal(l.rangement, null, 'rien à ranger dans « imprimees/ » : la plaque n\'a jamais été imprimée');
+  assert.equal(l.fichier_machine, fichier, 'le gcode reste là où il est');
+  assert.equal(statutCommande(c), 'imprimee', 'la commande avance : plus rien à imprimer pour elle');
+  assert.equal(imprimees.length, avant + 1, 'commande réelle : son client est prévenu comme d\'habitude');
+
+  // le fichier n'est pas un orphelin : la plaque existe toujours et n'est pas annulée
+  const suppressions = () => hub.appels.filter((a) => a.action === 'file.delete').map((a) => a.params.fichier);
+  const avantSupp = suppressions().length;
+  await plaques.surEtat({ machine: 'kobra-1', nom: 'fichiers', donnees: { liste: [{ nom: fichier }] } });
+  assert.deepEqual(suppressions().slice(avantSupp), [], 'le gcode d\'une plaque classée n\'est pas supprimé');
+});
+
+test('classée : aucun e-mail au client d\'une commande d\'essai', async () => {
+  const c = commandeValidee('Essai');
+  db.prepare('UPDATE commandes SET essai = 1 WHERE id = ?').run(c);
+  const [p] = plaques.creerPourCommande(c);
+  await attendre(() => plaque(p).statut === 'a_faire');
+  const avant = imprimees.length;
+  await plaques.classer(p, null);
+  assert.equal(statutCommande(c), 'imprimee', 'le statut suit quand même : le panneau doit rester juste');
+  assert.equal(imprimees.length, avant, 'un essai ne doit plus rien envoyer à son client');
+});
+
+test('classée : refusée en cours d\'impression et sur une plaque imprimée (qui a sa propre validation)', async () => {
+  const c = commandeValidee('Irène');
+  const [p] = plaques.creerPourCommande(c);
+  await attendre(() => plaque(p).statut === 'a_faire');
+  db.prepare("UPDATE lots SET statut = 'en_impression' WHERE id = ?").run(p);
+  await assert.rejects(() => plaques.classer(p, null), (e) => e.code === 'statut_incompatible');
+  db.prepare("UPDATE lots SET statut = 'imprimee' WHERE id = ?").run(p);
+  await assert.rejects(() => plaques.classer(p, null), (e) => e.code === 'statut_incompatible');
+  await assert.rejects(() => plaques.classer(999999, null), (e) => e.code === 'plaque_inconnue');
+});

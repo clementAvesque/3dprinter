@@ -186,7 +186,12 @@ function creerPlaques({ config, db, hub, journal, quandImprimee = async () => {}
     if (statut === c.statut) return;
     db.prepare('UPDATE commandes SET statut = ? WHERE id = ?').run(statut, commandeId);
     journal('boutique.commande.statut', { cible: `commande ${commandeId}`, resultat: 'ok', detail: `${c.statut} -> ${statut}` });
-    if (statut === 'imprimee') await quandImprimee(c).catch((e) => console.error(`[plaques] e-mail commande ${commandeId} : ${e.message}`));
+    // essai : commande d'avant le paiement réel (voir db-boutique.js). Son client a payé avec une carte
+    // de test il y a des mois ; lui écrire « vos pièces sont imprimées » aujourd'hui n'aurait aucun sens.
+    // Le statut, lui, suit : le panneau doit rester juste même sur ce qu'il ne montre plus.
+    if (statut === 'imprimee' && !c.essai) {
+      await quandImprimee(c).catch((e) => console.error(`[plaques] e-mail commande ${commandeId} : ${e.message}`));
+    }
   }
   const majCommandesDe = async (lotId) => { for (const { id } of q.commandesDe.all(lotId)) await majCommande(id); };
 
@@ -534,6 +539,26 @@ function creerPlaques({ config, db, hub, journal, quandImprimee = async () => {}
     return { ...vue(q.plaque.get(l.id)), range, reprise: reprise ? numero(reprise) : null };
   }
 
+  // classer une plaque sans l'imprimer : l'admin la considère comme réglée. Les essais d'avant le paiement
+  // réel, une pièce finalement remise de la main à la main, une plaque devenue sans objet : elle sort de la
+  // liste du travail à faire sans passer par l'imprimante.
+  //
+  // Ce n'est PAS la validation d'une impression : rien n'est rangé dans « imprimees/ », aucune reprise n'est
+  // créée, et le gcode déjà posé dans « a_faire/ » sur la machine y reste : la plaque existe toujours et
+  // n'est pas annulée, donc son fichier n'est pas un orphelin (voir orphelins()). L'agent n'imprime que sur
+  // ordre (voir lancer()), le fichier ne risque donc rien ; à retirer à la main depuis l'écran machine.
+  //
+  // Refusé pendant une impression : la machine travaille vraiment, la base doit le dire. Refusé aussi sur une
+  // plaque imprimée, qui a sa propre validation, pièce par pièce (pop-up « Valider… »).
+  async function classer(id, adminId) {
+    const l = exiger(id, 'a_envoyer', 'a_faire');
+    db.prepare("UPDATE lots SET statut = 'validee', valide_le = ?, valide_par = ?, erreur = NULL WHERE id = ?")
+      .run(Date.now(), adminId ?? null, l.id);
+    journal('boutique.plaque', { cible: numero(l.id), resultat: 'ok', detail: 'classée sans impression' });
+    await majCommandesDe(l.id);
+    return vue(q.plaque.get(l.id));
+  }
+
   // réimpression à la demande : l'admin coche des exemplaires d'une plaque (onglet Plaques) et en redemande
   // une nouvelle avec ces seules pièces — « je refais juste ce taquet-là ». Rien n'est marqué « raté » :
   // la plaque d'origine ne bouge pas, c'est une plaque de plus, découpée par Orca puis envoyée dans « a_faire/ ».
@@ -626,6 +651,8 @@ function creerPlaques({ config, db, hub, journal, quandImprimee = async () => {}
     fs.createReadStream(f.chemin).pipe(zlib.createGunzip()).on('error', () => res.destroy()).pipe(res);
   });
   routes.post('/:id/valider', repondre((req) => valider(req.params.id, req.user.id, req.body?.bonnes)));
+  // plaque réglée sans impression (voir classer())
+  routes.post('/:id/classer', repondre((req) => classer(req.params.id, req.user.id)));
   // pièces cochées dans l'onglet Plaques : une nouvelle plaque avec ces seuls exemplaires
   routes.post('/:id/refaire', repondre((req) => refaire(req.params.id, req.body?.objets)));
   routes.post('/:id/ratee', repondre((req) => rater(req.params.id)));
@@ -644,7 +671,8 @@ function creerPlaques({ config, db, hub, journal, quandImprimee = async () => {}
   }));
 
   return {
-    routes, creerPourCommande, annulerPourCommande, contenu, numero, valider, refaire, rater, lancer, travail, surEtat, objets,
+    routes, creerPourCommande, annulerPourCommande, contenu, numero, valider, classer, refaire, rater, lancer,
+    travail, surEtat, objets,
     rattacherReprises, stlDePiece,
     // plaques d'une commande (fiche admin, bon de colis)
     deLaCommande: (commandeId) => q.plaquesDe.all(commandeId).map((l) => ({ id: l.id, numero: numero(l.id), statut: l.statut,
