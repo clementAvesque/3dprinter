@@ -404,6 +404,36 @@ function creerApi({ config, db, hub, journal, courriel = creerCourriel(config), 
     } catch (e) { erreur(res, e); }
   }));
 
+  // déplacer un gcode d'un dossier à l'autre sur l'imprimante (page Imprimer) : « a_faire/ » vers
+  // « imprimees/ » quand c'est rangé, et l'inverse. Pas de code 2FA : rien n'est perdu, un déplacement se
+  // refait dans l'autre sens.
+  //
+  // Si le gcode est celui d'une plaque, la plaque suit son fichier. Sans ça le serveur garderait l'ancien
+  // chemin : « Lancer » renverrait un gcode que la machine a déjà, et le nettoyage des orphelins pourrait
+  // s'occuper d'un fichier qui n'est plus là où on croit. Le statut de la plaque, lui, ne bouge pas :
+  // ranger n'est pas imprimer (voir plaques.js, classer()).
+  api.post('/machines/:m/files/move', exige(COMMANDES['file.move'].role), machineConnue, asynchrone(async (req, res) => {
+    const source = String(req.body?.source ?? '');
+    const destination = String(req.body?.destination ?? '');
+    if (!nomValide(source) || !nomValide(destination)) return res.status(400).json({ erreur: 'nom_de_fichier_refuse' });
+    if (source === destination) return res.status(400).json({ erreur: 'meme_dossier', detail: 'le gcode est déjà là' });
+    // le fichier en cours d'impression ne bouge pas : la machine lit dedans
+    if (source === hub.machine(req.params.m)?.etat?.print?.filename) {
+      return res.status(409).json({ erreur: 'fichier_en_impression', detail: 'ce gcode est en train d\'être imprimé' });
+    }
+    try {
+      const r = await hub.commande(req.params.m, 'file.move', { source, destination }, { user: qui(req) });
+      journal('commande', { req, cible: `${req.params.m} file.move ${source}`, resultat: r.ok ? 'ok' : 'refuse',
+        detail: r.detail || r.erreur || `-> ${destination}` });
+      if (r.ok) {
+        db.prepare('UPDATE lots SET fichier_machine = ? WHERE imprimante_id = ? AND fichier_machine = ?')
+          .run(destination, req.params.m, source);
+        hub.rafraichirFichiers(req.params.m).catch(() => {});
+      }
+      repondre(res, r);
+    } catch (e) { erreur(res, e); }
+  }));
+
   api.delete('/machines/:m/files/*', exige(COMMANDES['file.delete'].role), machineConnue, confirme, asynchrone(async (req, res) => {
     const nom = String(req.params[0]);
     if (!nomValide(nom)) return res.status(400).json({ erreur: 'nom_de_fichier_refuse' });

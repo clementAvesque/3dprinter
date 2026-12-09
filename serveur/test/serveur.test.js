@@ -421,6 +421,41 @@ test("aperçu 3D d'une plaque : trajets du serveur, l'agent n'est pas sollicité
   srv.db.prepare('DELETE FROM lots WHERE id = 777').run();
 });
 
+// Rangement à la main d'un gcode sur l'imprimante (page Imprimer, « Déplacer dans ce dossier »).
+test('gcode rangé à la main : déplacé sur l\'imprimante, et la plaque suit son fichier', async () => {
+  const source = 'a_faire/P0778_2026-12-09.gcode';
+  const destination = 'imprimees/P0778_2026-12-09.gcode';
+  srv.db.prepare(`INSERT INTO lots (id, imprimante_id, proprete_mm, statut, fichier_machine, cree_le)
+    VALUES (778, 'kobra-1', 0.2, 'a_faire', ?, ?)`).run(source, Date.now());
+  const fichierDe = () => srv.db.prepare('SELECT fichier_machine, statut FROM lots WHERE id = 778').get();
+
+  // déjà dans ce dossier, et nom refusé : rien n'est demandé à l'agent
+  const n = agent.commandes.length;
+  assert.equal((await admin.req('POST', '/machines/kobra-1/files/move', { source, destination: source })).json.erreur, 'meme_dossier');
+  assert.equal((await admin.req('POST', '/machines/kobra-1/files/move', { source, destination: '../ailleurs.gcode' })).json.erreur,
+    'nom_de_fichier_refuse');
+  assert.equal(agent.commandes.length, n, 'refusé par le serveur, l\'agent n\'est pas sollicité');
+
+  // le gcode en cours d'impression ne bouge pas : la machine lit dedans
+  agent.envoyer({ type: 'evenement', machine: 'kobra-1', nom: 'etat', donnees: { state: 'PRINTING', print: { filename: source } } });
+  await attendre(() => srv.hub.machine('kobra-1').etat?.print?.filename === source);
+  const occupe = await admin.req('POST', '/machines/kobra-1/files/move', { source, destination });
+  assert.equal(occupe.statut, 409);
+  assert.equal(occupe.json.erreur, 'fichier_en_impression');
+  agent.envoyer({ type: 'evenement', machine: 'kobra-1', nom: 'etat', donnees: { state: 'READY', online: true } });
+  await attendre(() => !srv.hub.machine('kobra-1').etat?.print);
+
+  // déplacement : l'agent déplace, et la plaque garde son chemin à jour
+  const r = await admin.req('POST', '/machines/kobra-1/files/move', { source, destination });
+  assert.equal(r.statut, 200, JSON.stringify(r.json));
+  const cmd = agent.commandes.findLast((c) => c.action === 'file.move');
+  assert.deepEqual([cmd.params.source, cmd.params.destination], [source, destination]);
+  assert.equal(fichierDe().fichier_machine, destination, 'la plaque suit son fichier');
+  assert.equal(fichierDe().statut, 'a_faire', 'ranger n\'est pas imprimer : le statut ne bouge pas');
+
+  srv.db.prepare('DELETE FROM lots WHERE id = 778').run();
+});
+
 test('vidéo enregistrée téléchargée en flux (2,5 Mo)', async () => {
   const r = await admin.req('GET', '/machines/kobra-1/recordings/impression_20261117_120000.mp4');
   assert.equal(r.statut, 200);

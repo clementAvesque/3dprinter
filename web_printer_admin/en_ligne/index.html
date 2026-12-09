@@ -245,6 +245,15 @@
       <p id="fiche-occupee" class="small conseil alerte" hidden>L'imprimante est déjà en train d'imprimer.</p>
       <button id="btn-imprimer" class="primaire">Imprimer</button>
       <a id="fiche-suivi" class="lien" href="suivi.html">Ouvrir dans Suivi 3D →</a>
+      <label class="fil-bloc">
+        <span class="muted small">Dossier sur l'imprimante</span>
+        <select id="fiche-dossier">
+          <option value="a_faire">a_faire/ — plaques à faire</option>
+          <option value="imprimees">imprimees/ — plaques imprimées</option>
+          <option value="">racine — aucun dossier</option>
+        </select>
+      </label>
+      <button id="fiche-deplacer" class="fantome">Déplacer dans ce dossier</button>
       <button id="fiche-supprimer" class="danger supprimer">Supprimer ce gcode</button>
     </div>
   </div>

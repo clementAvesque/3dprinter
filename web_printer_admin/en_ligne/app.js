@@ -336,6 +336,7 @@ async function choisir(f) {
   $('fiche-couches').textContent = '…';
   $('fiche-fil').innerHTML = Filament.prevu(f.filament ?? null);
   $('fiche-suivi').href = `suivi.html?f=${encodeURIComponent(f.nom)}`;
+  dossierDeLaFiche(f.nom);
   conseillerEmplacement(f);
   majOccupation();
   afficherFichiers();
@@ -454,6 +455,42 @@ $('btn-imprimer').addEventListener('click', async () => {
   operations.set(r.json.operation, `Lancement de ${nom}`);
   toast(`Lancement de ${nom}…`);
   $('fiche').close();
+});
+
+// ------------------------------------------------- dossier du gcode sur l'imprimante (rangement à la main)
+// Les plaques de la boutique vivent dans « a_faire/ » puis « imprimees/ » ; le reste est à la racine. On peut
+// ranger un gcode à la main : le serveur suit le fichier (une plaque garde son chemin à jour) mais ne touche
+// pas à l'avancement de la plaque — ranger n'est pas imprimer.
+
+// dossier du fichier ouvert, ajouté à la liste s'il n'y est pas (dossier créé à la main sur la machine)
+function dossierDeLaFiche(nom) {
+  const dossier = nom.includes('/') ? nom.slice(0, nom.indexOf('/')) : '';
+  const sel = $('fiche-dossier');
+  for (const o of [...sel.options]) if (o.dataset.ajoute) o.remove();
+  if (dossier && ![...sel.options].some((o) => o.value === dossier)) {
+    const o = new Option(`${dossier}/`, dossier);
+    o.dataset.ajoute = '1';
+    sel.add(o, 0);
+  }
+  sel.value = dossier;
+}
+
+$('fiche-deplacer').addEventListener('click', async () => {
+  if (!choisi) return;
+  const source = choisi;
+  const dossier = $('fiche-dossier').value;
+  const base = source.split('/').pop();
+  const destination = dossier ? `${dossier}/${base}` : base;
+  if (destination === source) { toast('Ce gcode est déjà dans ce dossier.'); return; }
+  $('fiche-deplacer').disabled = true;
+  const r = await api('POST', `/machines/${encodeURIComponent(machine)}/files/move`, { source, destination });
+  $('fiche-deplacer').disabled = false;
+  if (!r.ok) { toast(texteErreur(r.json), true); return; }
+  toast(`${base} déplacé dans ${dossier ? `${dossier}/` : 'la racine'}`);
+  choisi = destination;
+  if (vue?.nom === source) vue.vider();
+  $('fiche').close();
+  await chargerFichiers();
 });
 
 // ---------------------------------------------------------------- suppression (code 2FA redemandé par le serveur)
