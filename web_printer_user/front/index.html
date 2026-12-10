@@ -4,9 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta name="description" content="Fais imprimer tes fichiers STL en PLA : prix au gramme, précision ISO 2768-m, expédition sous deux semaines. Devis immédiat en ligne.">
+  <meta name="description" content="Fais imprimer tes fichiers STL en PLA : prix au gramme, précision ISO 2768-m, expédition sous une semaine. Devis immédiat en ligne.">
   <title>Impression 3D à la demande</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+
+  <!-- Les deux polices du site, servies par ce serveur (voir src/style.css) : sans ce préchargement, le
+       navigateur ne les découvre qu'après avoir lu la feuille de style, et le grand titre de la page
+       s'affiche d'abord dans la police système puis saute. Rien n'est demandé à Google Fonts : les
+       mentions légales affirment qu'aucune donnée ne part chez un tiers. -->
+  <link rel="preload" href="/polices/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/polices/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
 
   <!-- Adresse de référence de la page. Le site répond sur printable-3d.fr ET sur www : sans cette balise,
        les moteurs y verraient deux sites au contenu identique et se partageraient le crédit. Elle est
@@ -18,7 +25,7 @@
   <meta property="og:site_name" content="Printable 3D">
   <meta property="og:locale" content="fr_FR">
   <meta property="og:title" content="Impression 3D à la demande">
-  <meta property="og:description" content="Fais imprimer tes fichiers STL en PLA : prix au gramme, précision ISO 2768-m, expédition sous deux semaines. Devis immédiat en ligne.">
+  <meta property="og:description" content="Fais imprimer tes fichiers STL en PLA : prix au gramme, précision ISO 2768-m, expédition sous une semaine. Devis immédiat en ligne.">
   <meta property="og:url" content="https://printable-3d.fr/">
   <!-- Image de l'aperçu (1200 x 630), générée par scripts/og-image.py : sans elle, un lien partagé
        n'affiche qu'une vignette de texte. Adresse absolue obligatoire — les réseaux la chargent
@@ -30,8 +37,8 @@
   <meta name="twitter:card" content="summary_large_image">
 
   <!-- Couleur de la barre du navigateur, accordée au thème du site (src/style.css) -->
-  <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#ECEDE8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0E0F12" media="(prefers-color-scheme: dark)">
 
   <!-- Données structurées communes à toutes les pages : qui édite le site, et ce qu'il propose.
        Volontairement sobre et vérifiable — pas d'adresse postale (voir les mentions légales), pas de

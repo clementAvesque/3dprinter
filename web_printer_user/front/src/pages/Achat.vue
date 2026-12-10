@@ -137,7 +137,7 @@ async function payer() {
           Commander et payer {{ euros(estimation.total_cts) }}</button>
         <small class="discret">Paiement sécurisé par Stripe : tes coordonnées bancaires ne passent jamais par notre site.
           Nous vérifions chaque commande sous 10 jours ; si nous ne pouvons pas l'imprimer, tu es remboursé intégralement.
-          Expédition visée sous deux semaines, deux mois au plus tard — passé ce délai, remboursement automatique.
+          Expédition visée sous une semaine, deux mois au plus tard — passé ce délai, remboursement automatique.
           Tes pièces restent couvertes par la garantie légale de conformité (deux ans) et par celle des vices cachés.</small>
       </section>
       <RouterLink :to="groupee ? '/compte' : `/devis/${ids[0]}`" class="lien">Retour</RouterLink>

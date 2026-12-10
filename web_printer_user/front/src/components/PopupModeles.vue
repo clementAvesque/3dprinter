@@ -62,13 +62,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', touche));
 <style scoped>
 .intro { margin: 0; font-size: 14px; }
 .sites { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.sites a { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--bord);
-  border-radius: 12px; background: var(--fond-carte); color: inherit; text-decoration: none;
+.sites a { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--filet);
+  border-radius: 0; background: var(--panneau); color: inherit; text-decoration: none;
   transition: border-color .15s, background .15s; }
 .sites a:hover, .sites a:focus-visible { border-color: var(--accent); outline: none;
-  background: color-mix(in srgb, var(--accent) 8%, var(--fond-carte)); }
+  background: color-mix(in srgb, var(--accent) 8%, var(--panneau)); }
 .texte { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-.texte strong { display: flex; align-items: baseline; gap: 8px; color: var(--accent); }
+.texte strong { display: flex; align-items: baseline; gap: 8px; color: var(--encre); }
 .texte strong small { color: var(--discret); font-weight: 400; font-size: 12px; }
 .texte > span { color: var(--discret); font-size: 13px; line-height: 1.45; }
 .sites svg { flex: none; color: var(--discret); }

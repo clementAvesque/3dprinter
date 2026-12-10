@@ -38,7 +38,7 @@ onBeforeUnmount(() => clearTimeout(minuteur));
         <h1>Merci !</h1>
         <p>Ton paiement de <b>{{ euros(commande.total_cts) }}</b> est bien reçu : commande {{ commande.ref }}.</p>
         <p class="discret">Un e-mail de confirmation t'a été envoyé. Nous vérifions ta commande puis l'imprimons :
-          expédition sous 2 semaines en général, 2 mois au plus. Tu seras prévenu à chaque étape.</p>
+          expédition sous 1 semaine en général, 2 mois au plus. Tu seras prévenu à chaque étape.</p>
       </div>
       <RouterLink to="/compte" class="lien">Voir mes commandes</RouterLink>
     </template>

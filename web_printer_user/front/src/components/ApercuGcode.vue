@@ -187,17 +187,17 @@ const mm = (v) => `${Math.round(v * 100) / 100}`.replace('.', ',');
 
 <style scoped>
 .apercu { display: flex; flex-direction: column; gap: 12px; }
-.vue { position: relative; height: 420px; border-radius: 10px; overflow: hidden; background: var(--fond-vue); }
+.vue { position: relative; height: 420px; border-radius: 0; overflow: hidden; background: var(--panneau); }
 .canvas { position: absolute; inset: 0; }
 .canvas :deep(canvas) { display: block; touch-action: none; }
 .message { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--discret); }
 .vues { position: absolute; top: 10px; right: 10px; display: flex; gap: 4px; }
-.vues button { padding: 4px 10px; font-size: 13px; border-radius: 6px; border: 1px solid var(--bord); background: var(--fond-carte); color: var(--texte); cursor: pointer; }
+.vues button { padding: 4px 10px; font-size: 13px; border-radius: 0; border: 1px solid var(--filet); background: var(--panneau); color: var(--texte); cursor: pointer; }
 .vues button.actif { background: var(--accent); border-color: var(--accent); color: var(--accent-texte); }
 .curseur { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--discret); }
 .curseur b { color: var(--texte); }
 .curseur input { width: 100%; accent-color: var(--accent); }
 .legende { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--discret); }
-.legende i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.legende i { display: inline-block; width: 10px; height: 10px; border-radius: 0; margin-right: 6px; vertical-align: -1px; }
 @media (max-width: 600px) { .vue { height: 320px; } }
 </style>

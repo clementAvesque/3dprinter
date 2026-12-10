@@ -56,7 +56,7 @@ const DEFAUT = {
     urlSite: 'https://passerelle-printer-server.fly.dev',
     // version des CGV en ligne : la date de leur dernière mise à jour (web_printer_user/front/src/pages/Cgv.vue).
     // Enregistrée avec chaque commande. À changer EN MÊME TEMPS que le texte, sinon la trace désigne la mauvaise.
-    cgvVersion: '2026-12-08',
+    cgvVersion: '2026-12-11',
     prixGrammeCts: 20,                // 0,20 € par gramme de PLA
     emballageG: 50,                   // ajouté au poids des pièces pour la livraison
     livraison: [                      // poids du colis jusqu'à maxG -> prix
@@ -65,7 +65,7 @@ const DEFAUT = {
     livraisonParKgEnPlusCts: 200,     // au-delà de la dernière tranche, par kg entamé
     validationJours: 10,              // sans validation : remboursement automatique
     envoiJours: 60,                   // après validation : limite d'envoi
-    objectifEnvoiJours: 14,
+    objectifEnvoiJours: 7,
     stlMaxOctets: 100 * 1024 * 1024,      // pièces très arrondies : STL lourds (gardé en mémoire le temps de le vérifier)
     stlConservationJours: 30,         // STL jamais commandé
     stlCommandeConservationJours: 730, // STL d'une commande payée : 2 ans

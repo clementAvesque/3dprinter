@@ -45,7 +45,8 @@ watch(() => route.params.id, charger);
 <template>
   <main class="page-contenu" v-if="projet">
     <section>
-      <p class="discret"><RouterLink to="/galerie">Galerie</RouterLink></p>
+      <p class="fil"><RouterLink to="/">Printable 3D</RouterLink> <span>/</span>
+        <RouterLink to="/galerie">Galerie</RouterLink> <span>/</span> <span>{{ projet.titre }}</span></p>
       <h1>{{ projet.titre }}</h1>
       <p class="intro">
         Publié par {{ projet.auteur }} le {{ enFrancais(projet.cree_le) }}, après impression.
@@ -88,15 +89,18 @@ watch(() => route.params.id, charger);
     </section>
 
     <section class="chiffres">
-      <div class="chiffre"><b>{{ grammes(projet.poids_g) }} g</b><span>de PLA</span></div>
-      <div class="chiffre"><b>{{ duree(projet.duree_s) }}</b><span>d'impression</span></div>
-      <div class="chiffre"><b>{{ euros(projet.prix_matiere_cts) }}</b><span>de matière</span></div>
-      <div class="chiffre"><b>{{ projet.reglages.remplissage_pct }} %</b><span>de remplissage</span></div>
+      <div class="chiffre"><span class="index">01 / Poids</span><b>{{ grammes(projet.poids_g) }} g</b><span>de PLA</span></div>
+      <div class="chiffre"><span class="index">02 / Durée</span><b>{{ duree(projet.duree_s) }}</b><span>d'impression</span></div>
+      <div class="chiffre"><span class="index">03 / Matière</span><b>{{ euros(projet.prix_matiere_cts) }}</b><span>de matière</span></div>
+      <div class="chiffre"><span class="index">04 / Remplissage</span><b>{{ projet.reglages.remplissage_pct }} %</b><span>de remplissage</span></div>
     </section>
 
     <section>
-      <h2>Les pièces</h2>
-      <table>
+      <div class="section-tete">
+        <h2>Les pièces</h2>
+        <p class="etiquette">Fiche — projet</p>
+      </div>
+      <table class="tableau">
         <thead><tr><th>Pièce</th><th>Quantité</th><th>Dimensions</th></tr></thead>
         <tbody>
           <tr v-for="piece in projet.pieces" :key="piece.n">
@@ -111,15 +115,15 @@ watch(() => route.params.id, charger);
       </p>
     </section>
 
-    <section class="bande">
+    <section class="bande final">
       <h2>{{ projet.ajustable ? 'Faire imprimer la même pièce' : 'Faire imprimer ta pièce' }}</h2>
       <p v-if="projet.ajustable">
         Son auteur a partagé ses fichiers : tu peux ouvrir ce projet sur ton plateau, changer la taille et
         les quantités, puis le faire imprimer pour toi.
       </p>
       <p v-else>
-        Les fichiers de ce projet ne sont pas partagés. Dépose les tiens dans l'atelier : le prix s'affiche
-        en quelques secondes.
+        Les fichiers de ce projet ne sont pas partagés. Dépose les tiens dans l'atelier, sans compte :
+        une fois connecté, la découpe donne ton devis en quelques secondes.
       </p>
       <div class="appels">
         <RouterLink v-if="projet.ajustable" :to="`/atelier?projet=${projet.id}`" class="appel">Ouvrir dans l'atelier</RouterLink>
@@ -148,21 +152,22 @@ watch(() => route.params.id, charger);
    réserve la place avant de l'avoir chargée (sinon la page saute sous les yeux du visiteur) */
 .photo-piece { margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .photo-piece img { width: 100%; height: auto; max-height: 70vh; object-fit: contain;
-  border-radius: 16px; border: 1px solid var(--bord); background: var(--fond-vue); }
+  border: 1px solid var(--filet); background: var(--panneau); }
+.photo-piece figcaption { font-family: var(--mono); font-size: 11px; color: var(--discret); line-height: 1.5; }
 /* une pièce par bouton, quand le projet en compte plusieurs : cliquer change la vue montrée */
 .choix-piece { display: flex; flex-wrap: wrap; gap: 8px; }
 .choix-piece button {
-  border: 1px solid var(--bord); background: var(--fond-carte); color: var(--texte);
-  padding: 7px 12px; border-radius: 999px; font-size: 14px; cursor: pointer;
+  border: 1px solid var(--filet); background: transparent; color: var(--texte);
+  padding: 8px 14px; min-height: 0; font-family: var(--mono); font-size: 12px; font-weight: 400; cursor: pointer;
 }
-.choix-piece button.actif { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.choix-piece button.actif { border-color: var(--encre); background: var(--encre); color: var(--fond); }
 
 /* vignettes : cliquer change la grande photo, sans quitter la page */
 .choix-photo { display: flex; flex-wrap: wrap; gap: 8px; }
 .choix-photo button {
-  border: 1px solid var(--bord); background: var(--fond-carte); padding: 0; cursor: pointer;
-  border-radius: 10px; overflow: hidden; line-height: 0;
+  border: 1px solid var(--filet); background: transparent; padding: 0; min-height: 0; cursor: pointer;
+  overflow: hidden; line-height: 0;
 }
-.choix-photo button.actif { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.choix-photo button.actif { border-color: var(--accent); outline: 1px solid var(--accent); }
 .choix-photo img { width: 96px; height: 72px; object-fit: cover; display: block; }
 </style>

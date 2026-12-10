@@ -44,6 +44,6 @@ const p = computed(() => photo(props.nom));
 <style scoped>
 .photo { margin: 0; display: flex; flex-direction: column; gap: 8px; }
 /* hauteur automatique à partir des attributs width et height : la place est réservée, rien ne saute */
-.photo img { width: 100%; height: auto; display: block; border-radius: 14px; border: 1px solid var(--bord); }
+.photo img { width: 100%; height: auto; display: block; border-radius: 0; border: 1px solid var(--filet); }
 .photo figcaption { font-size: 13px; color: var(--discret); }
 </style>

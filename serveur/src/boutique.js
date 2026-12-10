@@ -1481,7 +1481,7 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
         const limite = q.commande.get(c.id).validation_limite_le;
         journal('boutique.paiement', { cible: `commande ${c.id}`, resultat: 'ok', detail: `${c.total_cts} cts, facture ${f.numero}` });
         await prevenirClient(c, 'Paiement reçu, merci !', `Nous avons bien reçu ton paiement de ${euros(c.total_cts)} (facture ${f.numero}).\n`
-          + 'Nous vérifions ta commande puis l\'imprimons : expédition sous 2 semaines en général, 2 mois au plus. '
+          + 'Nous vérifions ta commande puis l\'imprimons : expédition sous 1 semaine en général, 2 mois au plus. '
           + 'Tu recevras un e-mail à chaque étape.');
         await prevenirAdmins(`Nouvelle commande payée n° ${c.id}`, `Commande n° ${c.id} payée : ${euros(c.total_cts)} (facture ${f.numero}).\n`
           + `À valider avant le ${new Date(limite).toLocaleDateString('fr-FR')}, sinon elle sera remboursée automatiquement.`);

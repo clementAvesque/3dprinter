@@ -7,14 +7,14 @@ prix, le client voit le résultat couche par couche et paie avec Stripe.
 Côté admin (`web_printer_admin`, **en local sur ton PC**, pas publié) :
 - tu **valides ou refuses** chaque commande payée ; sans décision sous **10 jours**, remboursement
   automatique ;
-- une fois validée, tu as **2 mois au plus pour l'envoyer** (objectif : moins de 2 semaines) ; passé ce
+- une fois validée, tu as **2 mois au plus pour l'envoyer** (objectif : moins d'1 semaine) ; passé ce
   délai, remboursement automatique ; des **e-mails de rappel** t'avertissent avant chaque échéance ;
 - un algorithme **regroupe plusieurs commandes sur un même plateau** ;
 - si tu arrêtes une impression, tu peux **la relancer sans rembourser ni prévenir le client** ;
 - les STL commandés sont gardés **2 ans**, puis supprimés.
 
 > v5 validée : remboursement automatique à la limite d'envoi, admin en local, STL commandés gardés 2 ans,
-> objectif d'envoi sous 2 semaines.
+> objectif d'envoi sous 1 semaine.
 
 ---
 
@@ -102,7 +102,7 @@ sequenceDiagram
   A->>A: vérifie les STL (format, taille, dimensions)
   A->>O: découpe (profil machine + réglages, rangement Orca)
   O-->>A: gcode : poids g, durée, nb couches
-  A-->>V: devis : poids, prix, livraison, total, « expédition sous 2 semaines en général, 2 mois au plus »
+  A-->>V: devis : poids, prix, livraison, total, « expédition sous 1 semaine en général, 2 mois au plus »
   V-->>C: aperçu couche par couche + prix
   C->>V: clic sur le prix
   V-->>C: page d'achat (adresse de livraison)
@@ -139,7 +139,7 @@ sequenceDiagram
     A-->>P: commande « remboursée », client prévenu par e-mail
   else OK
     T->>P: Valider
-    A->>A: limite d'envoi = validation + 2 mois (objectif : moins de 2 semaines)
+    A->>A: limite d'envoi = validation + 2 mois (objectif : moins d'1 semaine)
     Note over A,T: rappels e-mail avant la limite d'envoi, remboursement automatique si elle passe
     A->>L: commandes validées en attente
     L-->>A: lot proposé (plusieurs commandes)
@@ -173,7 +173,7 @@ Deux échéances par commande, chacune avec ses rappels **envoyés à toi** par 
 | Échéance | Départ | Durée | Si elle passe |
 | --- | --- | --- | --- |
 | **Validation** | paiement | 10 jours | remboursement automatique |
-| **Envoi** | validation | 2 mois maximum, objectif moins de 2 semaines | remboursement automatique (voir ci-dessous) |
+| **Envoi** | validation | 2 mois maximum, objectif moins d'1 semaine | remboursement automatique (voir ci-dessous) |
 
 **Limite d'envoi dépassée** (proposition) :
 - commande pas encore imprimée (validée, dans un lot pas lancé, suspendue) : **remboursement automatique** et
@@ -182,7 +182,7 @@ Deux échéances par commande, chacune avec ses rappels **envoyés à toi** par 
 - commande **en cours d'impression ou déjà imprimée** : pas de remboursement automatique (la pièce existe ou
   va exister), mais une alerte pour que tu l'expédies ou que tu décides toi-même.
 
-Dans ta liste de commandes, celles qui dépassent l'objectif de 2 semaines sont signalées « en retard sur
+Dans ta liste de commandes, celles qui dépassent l'objectif d'1 semaine sont signalées « en retard sur
 l'objectif ».
 
 Rappels, pour chaque échéance :
@@ -428,7 +428,7 @@ stateDiagram-v2
   payee --> validee: validation admin
   note right of validee
     limite d'envoi = validation + 2 mois
-    objectif : moins de 2 semaines
+    objectif : moins d'1 semaine
     rappels a la moitie, au quart, J-5, J-2
   end note
   validee --> dans_un_lot: algo de regroupement
@@ -542,7 +542,7 @@ Dockerfile                + build du site Vue + OrcaSlicer dans l'image
 4. **CGV, mentions légales, confidentialité** : pages vides pour l'instant.
 5. **Une seule machine Fly** pour le serveur, le site client et Orca. **Admin en local** sur ton PC.
 6. **Modération obligatoire** : sans décision sous 10 jours, remboursement automatique.
-7. **Après validation** : 2 mois au plus pour envoyer, objectif moins de 2 semaines ; limite dépassée =
+7. **Après validation** : 2 mois au plus pour envoyer, objectif moins d'1 semaine ; limite dépassée =
    remboursement automatique. Une commande suspendue n'a pas de délai à part.
 8. **Lot arrêté** : commandes suspendues, sans remboursement ni message au client.
 9. **Remplissage et couches de surface par pièce** dans un même lot (réglages par objet d'Orca).

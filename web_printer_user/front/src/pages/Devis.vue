@@ -146,7 +146,7 @@ async function supprimer() {
         <button v-else class="primaire" @click="$router.push(`/commande/${devis.id}`)">Commander · {{ euros(devis.total_cts) }}</button>
       </div>
 
-      <div class="pied">
+      <div class="bas">
         <RouterLink to="/compte" class="lien">Voir tous mes devis et commandes</RouterLink>
         <button v-if="supprimable" class="supprimer" :disabled="suppression" @click="supprimer">Supprimer ce devis</button>
       </div>
@@ -155,12 +155,12 @@ async function supprimer() {
 </template>
 
 <style scoped>
-.statut { display: flex; flex-direction: column; gap: 6px; border-left: 4px solid var(--accent); }
+.statut { display: flex; flex-direction: column; gap: 8px; border-left: 2px solid var(--accent); }
 .statut.erreur { border-left-color: var(--danger); }
 .statut span { color: var(--discret); }
 .statut .relancer { align-self: flex-start; margin-top: 6px; }
-.barre { height: 8px; border-radius: 999px; background: var(--fond-champ); overflow: hidden; margin-top: 4px; }
-.barre .rempli { height: 100%; border-radius: 999px; background: var(--accent); transition: width 1s linear; }
+.barre { height: 6px; background: var(--panneau); border: 1px solid var(--filet); overflow: hidden; margin-top: 8px; }
+.barre .rempli { height: 100%; background: var(--accent); transition: width 1s linear; }
 /* dans la file : bande qui défile (rien n'a encore commencé) */
 .barre.attente .rempli { width: 30% !important; animation: file 1.6s ease-in-out infinite; transition: none; }
 @keyframes file { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
@@ -168,8 +168,9 @@ async function supprimer() {
 .prix .paye { margin: 0; color: var(--ok); }
 .prix { display: flex; flex-direction: column; gap: 8px; }
 .prix div { display: flex; justify-content: space-between; }
-.prix .total { font-size: 18px; border-top: 1px solid var(--bord); padding-top: 8px; }
-.pied { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.supprimer { color: var(--danger); border-color: var(--bord); background: transparent; padding: 8px 14px; font-size: 14px; }
+.prix .total { font-size: 19px; border-top: 1px solid var(--encre); padding-top: 12px; margin-top: 4px; }
+/* « bas » et non « pied » : .pied est le pied de page du site (src/style.css) */
+.bas { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.supprimer { color: var(--danger); border-color: var(--filet); background: transparent; padding: 10px 16px; font-size: 14px; }
 .supprimer:hover:not(:disabled) { border-color: var(--danger); }
 </style>

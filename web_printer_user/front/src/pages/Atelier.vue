@@ -169,7 +169,7 @@ function apresConnexion() {
     </section>
 
     <div class="infos-vue" :style="{ left: `${marges.gauche + (telephone ? 16 : replie ? 160 : 56)}px`, top: `${marges.haut + 14}px` }">
-      <div v-if="choisie" class="etiquette">
+      <div v-if="choisie" class="etiq-piece">
         <b>{{ choisie.nom }}</b>
         <span>{{ mm(choisie.dims[0]) }} × {{ mm(choisie.dims[1]) }} × {{ mm(choisie.dims[2]) }} mm · × {{ choisie.quantite }}</span>
       </div>
@@ -197,6 +197,9 @@ function apresConnexion() {
              @dragover.prevent="survol = true" @dragleave="survol = false" @drop.prevent="deposer"
              @click="champ.click()" @keydown.enter.prevent="champ.click()">
           <input ref="champ" type="file" accept=".stl" multiple hidden @change="choisir">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <path d="M12 20V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/>
+          </svg>
           <b>Glisse tes fichiers STL ici</b>
           <span>ou clique pour les choisir · plusieurs fichiers possibles · 100 Mo max chacun</span>
         </div>
@@ -295,13 +298,21 @@ function apresConnexion() {
           </li>
         </ul>
 
+        <!-- Les réglages en fiche technique : un tableau Réglage / Valeur, comme sur les pages guides.
+             Le bouton « Modifier » ouvre la fenêtre de réglages. -->
         <div class="carte reglages">
-          <div>
-            <h2>Réglages</h2>
-            <p>Remplissage {{ atelier.reglages.remplissage_pct }} %</p>
-            <p>Profil de précision ISO 2768-m · couches de 0,2 mm</p>
+          <div class="tete-reglages">
+            <h2 class="etiquette">Réglages</h2>
+            <button class="secondaire" @click="reglagesOuverts = true">Modifier</button>
           </div>
-          <button class="secondaire" @click="reglagesOuverts = true">Modifier</button>
+          <table class="tableau">
+            <thead><tr><th>Réglage</th><th>Valeur</th></tr></thead>
+            <tbody>
+              <tr><td>Remplissage</td><td>{{ atelier.reglages.remplissage_pct }} %</td></tr>
+              <tr><td>Profil</td><td>ISO 2768-m</td></tr>
+              <tr><td>Couches</td><td>0,2 mm</td></tr>
+            </tbody>
+          </table>
         </div>
 
         <!-- Découper au bas du panneau, après les réglages : le même bouton que celui de l'en-tête, pour
@@ -327,7 +338,7 @@ function apresConnexion() {
         </button>
 
         <p class="discret petit">Le poids et le prix exacts sont calculés au moment de la découpe.
-          Expédition sous 2 semaines en général, 2 mois au plus.</p>
+          Expédition sous 1 semaine en général, 2 mois au plus.</p>
         <nav class="liens-legaux">
           <RouterLink to="/">Impression 3D</RouterLink>
           <RouterLink to="/projets-iot">Projets IoT</RouterLink>
@@ -355,120 +366,138 @@ function apresConnexion() {
 </template>
 
 <style scoped>
-/* plateau 3D en fond : tout l'écran, sous l'en-tête (posée dessus, translucide) */
+/* Atelier : le plateau occupe tout l'écran, quadrillé comme un vrai plateau, et le panneau se pose
+   dessus à gauche. Coins droits, filets d'encre, libellés mono : la même fiche technique que le reste
+   du site (voir src/style.css). */
 .atelier { position: relative; min-height: calc(100vh - 60px); }
-.scene { position: fixed; inset: 0; z-index: 0; background: radial-gradient(ellipse at 60% 40%, color-mix(in srgb, var(--fond-vue) 70%, var(--fond-carte)), var(--fond-vue)); }
+.scene {
+  position: fixed; inset: 0; z-index: 0;
+  background-color: var(--panneau);
+  background-image: linear-gradient(var(--quadrillage) 1px, transparent 1px),
+    linear-gradient(90deg, var(--quadrillage) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
 
 /* panneau : à gauche, repliable vers la gauche ; sa poignée reste visible */
-.panneau { position: fixed; z-index: 5; top: 72px; left: 16px; bottom: 16px; width: min(380px, calc(100vw - 32px));
-  display: flex; flex-direction: column; border-radius: 18px; border: 1px solid var(--bord);
-  background: color-mix(in srgb, var(--fond-carte) 88%, transparent); backdrop-filter: blur(14px);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, .18); transition: transform .25s ease; }
-.replie .panneau { transform: translateX(calc(-100% - 16px)); }
-.poignee { position: absolute; top: 14px; right: -46px; display: flex; align-items: center; gap: 6px; padding: 9px 10px;
-  border-radius: 0 12px 12px 0; border: 1px solid var(--bord); border-left: 0;
-  background: color-mix(in srgb, var(--fond-carte) 92%, transparent); backdrop-filter: blur(14px); color: var(--texte); }
+.panneau { position: fixed; z-index: 5; top: 69px; left: 0; bottom: 0; width: min(380px, 100vw);
+  display: flex; flex-direction: column; border-right: 1px solid var(--encre);
+  background: var(--fond); transition: transform .25s ease; }
+.replie .panneau { transform: translateX(-100%); }
+.poignee { position: absolute; top: 12px; right: -44px; display: flex; align-items: center; gap: 6px;
+  padding: 9px 10px; min-height: 0; border: 1px solid var(--encre); border-left: 0;
+  background: var(--fond); color: var(--encre); }
 .poignee-texte { display: none; }
-.replie .poignee { right: -132px; border-radius: 0 12px 12px 0; }
-.replie .poignee-texte { display: inline; font-size: 13px; font-weight: 600; white-space: nowrap; }
-.contenu { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 14px; padding: 16px; overscroll-behavior: contain; }
+.replie .poignee { right: -148px; }
+.replie .poignee-texte { display: inline; font-family: var(--mono); font-size: 12px; font-weight: 400; white-space: nowrap; }
+.contenu { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 16px; padding: 20px; overscroll-behavior: contain; }
 
+/* bandeau d'état du plateau : à gauche la machine, à droite le total */
 .infos-vue { position: fixed; z-index: 2; right: 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start;
   pointer-events: none; transition: left .25s ease; }
-.etiquette { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 10px; max-width: 100%;
-  background: color-mix(in srgb, var(--fond-carte) 92%, transparent); border: 1px solid var(--accent); font-size: 13px; }
-.etiquette b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.etiquette span { color: var(--discret); }
-.legende-vue { display: flex; flex-direction: column; gap: 4px; padding: 6px 10px; border-radius: 10px; font-size: 13px; color: var(--discret);
-  background: color-mix(in srgb, var(--fond-carte) 70%, transparent); }
+.etiq-piece { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; max-width: 100%;
+  background: var(--fond); border: 1px solid var(--accent); font-size: 13px; }
+.etiq-piece b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.etiq-piece span { color: var(--discret); }
+.legende-vue { display: flex; flex-direction: column; gap: 4px; padding: 7px 10px;
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; color: var(--discret);
+  background: color-mix(in srgb, var(--fond) 82%, transparent); border: 1px solid var(--filet); }
 
 /* « ——— ou ——— » : les traits occupent toute la place laissée par le mot */
-.ou { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--discret); font-size: 13px; }
-.ou::before, .ou::after { content: ''; flex: 1; height: 1px; background: var(--bord-fort); }
+.ou { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--discret);
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; }
+.ou::before, .ou::after { content: ''; flex: 1; height: 1px; background: var(--filet); }
 
-.galerie-entree { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--bord));
-  background: color-mix(in srgb, var(--accent) 13%, var(--fond-carte));
-  transition: background .15s, border-color .15s, transform .15s; }
-.galerie-entree:hover { border-color: var(--accent); transform: translateY(-1px);
-  background: color-mix(in srgb, var(--accent) 22%, var(--fond-carte)); }
-.galerie-entree .texte { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-.galerie-entree strong { font-size: 16px; color: var(--accent); }
-.galerie-entree .texte span { color: var(--discret); font-size: 13px; }
-.galerie-entree svg { flex: none; color: var(--accent); }
+.galerie-entree, .modeles-entree {
+  display: flex; align-items: center; gap: 14px; width: 100%; text-align: left;
+  padding: 16px; border: 1px solid var(--encre); background: transparent; color: var(--texte);
+  font-weight: 400; transition: background .15s;
+}
+.galerie-entree:hover, .modeles-entree:hover { background: var(--panneau); }
+.galerie-entree .texte, .modeles-entree .texte { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.galerie-entree strong, .modeles-entree strong { font-size: 16px; color: var(--encre); }
+.galerie-entree .texte span, .modeles-entree .texte span { color: var(--discret); font-size: 13px; line-height: 1.45; }
+.galerie-entree svg, .modeles-entree svg { flex: none; color: var(--accent); }
+.modeles-entree { margin-top: 2px; }
 
-.modeles-entree { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; margin-top: 2px;
-  transition: background .15s, border-color .15s, transform .15s; }
-.modeles-entree:hover { border-color: var(--accent); transform: translateY(-1px);
-  background: color-mix(in srgb, var(--accent) 7%, var(--fond-carte)); }
-.modeles-entree .texte { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-.modeles-entree strong { font-size: 15px; color: var(--accent); }
-.modeles-entree .texte span { color: var(--discret); font-size: 13px; line-height: 1.4; }
-.modeles-entree svg { flex: none; color: var(--accent); }
+/* le seul bouton accent du panneau : c'est l'action de la page */
+.decouper-panneau { width: 100%; min-height: 52px; margin: 4px 0 2px;
+  background: var(--accent); border-color: var(--accent); color: var(--sur-accent); font-weight: 700; }
+.decouper-panneau:hover:not(:disabled) { background: var(--encre); border-color: var(--encre); color: var(--fond); }
+.decouper-panneau:disabled { opacity: .45; cursor: not-allowed; }
 
-.decouper-panneau { width: 100%; margin: 4px 0 2px; }
-.decouper-panneau:disabled { opacity: .5; cursor: not-allowed; }
-
-.fleche-galerie { position: fixed; z-index: 4; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
-  padding: 10px 18px 10px 14px; border-radius: 999px; border: 1px solid var(--bord); font-weight: 600; color: var(--texte);
-  background: color-mix(in srgb, var(--fond-carte) 90%, transparent); backdrop-filter: blur(12px); box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
-  transition: left .25s ease, bottom .25s ease; }
+.fleche-galerie { position: fixed; z-index: 4; bottom: 18px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px; padding: 10px 16px; min-height: 0;
+  border: 1px solid var(--encre); color: var(--encre); font-size: 14px; font-weight: 600;
+  background: var(--fond); transition: left .25s ease, bottom .25s ease; }
 .fleche-galerie svg { animation: monter 2.4s ease-in-out infinite; }
-.fleche-galerie:hover { border-color: var(--accent); color: var(--accent); }
+.fleche-galerie:hover { background: var(--encre); color: var(--fond); }
 @keyframes monter { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .fleche-galerie svg { animation: none; } .panneau, .infos-vue, .fleche-galerie { transition: none; } }
 
-.depot { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 26px 16px; text-align: center; cursor: pointer;
-  border: 2px dashed var(--bord-fort); border-radius: 16px; background: var(--fond-carte); transition: border-color .15s, background .15s; }
-.depot span { color: var(--discret); font-size: 13px; }
-.depot.survol, .depot:hover, .depot:focus-visible { border-color: var(--accent); outline: none;
-  background: color-mix(in srgb, var(--accent) 7%, var(--fond-carte)); }
-.pieces { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.pieces li { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border: 1px solid var(--bord); border-radius: 12px;
-  background: var(--fond-carte); }
-.pieces li.choisie { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.ligne-piece { display: flex; align-items: center; gap: 10px; }
-.pastille { flex: none; width: 16px; height: 16px; padding: 0; border-radius: 50%; border: 2px solid var(--fond-carte);
-  box-shadow: 0 0 0 1px var(--bord-fort); }
-.pastille[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent); }
+.depot { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 16px; text-align: center; cursor: pointer;
+  border: 2px dashed var(--filet); background: transparent; transition: border-color .15s, background .15s; }
+.depot svg { color: var(--encre); }
+.depot b { font-size: 16px; }
+.depot span { color: var(--discret); font-family: var(--mono); font-size: 11px; line-height: 1.6; }
+.depot.survol, .depot:hover, .depot:focus-visible { border-color: var(--accent); outline: none; background: var(--panneau); }
+
+.pieces { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--filet); }
+.pieces li { display: flex; flex-direction: column; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--filet); }
+.pieces li.choisie { border-left: 2px solid var(--accent); padding-left: 10px; }
+.ligne-piece { display: flex; align-items: center; gap: 12px; }
+.pastille { flex: none; width: 14px; height: 14px; padding: 0; min-height: 0; border: 1px solid var(--encre); }
+.pastille[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
 .nom-piece { display: flex; flex-direction: column; min-width: 0; flex: 1; cursor: pointer; }
 .nom-piece b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nom-piece small { color: var(--discret); }
-.info-auto { color: var(--accent) !important; }
-.echelle { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--bord); font-size: 13px; }
-.echelle > span { color: var(--discret); }
-.choix-echelle { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
-.choix-echelle button { display: flex; flex-direction: column; align-items: center; padding: 6px 4px; font-size: 13px; border-radius: 8px; }
-.choix-echelle button small { color: var(--discret); font-size: 11px; }
-.choix-echelle button.actif { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--fond-carte)); }
-.choix-angle { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
-.choix-angle button { padding: 6px 4px; font-size: 13px; border-radius: 8px; }
-.choix-angle button.actif { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--fond-carte)); }
-.angle-libre { display: flex; align-items: center; gap: 6px; }
+.nom-piece small { color: var(--discret); font-family: var(--mono); font-size: 11px; line-height: 1.6; }
+.info-auto { color: var(--encre) !important; }
+.echelle { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px dashed var(--filet); font-size: 13px; }
+.echelle > span { font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--discret); }
+.choix-echelle { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; }
+.choix-echelle button, .choix-angle button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 8px 4px; min-height: 40px; font-size: 13px; font-weight: 400;
+  border: 1px solid var(--filet); margin-left: -1px;
+}
+.choix-echelle button:first-child, .choix-angle button:first-child { margin-left: 0; }
+.choix-echelle button small { color: var(--discret); font-family: var(--mono); font-size: 10px; }
+.choix-echelle button.actif, .choix-angle button.actif {
+  background: var(--encre); border-color: var(--encre); color: var(--fond); position: relative; z-index: 1;
+}
+.choix-echelle button.actif small { color: color-mix(in srgb, var(--fond) 70%, transparent); }
+.choix-angle { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; }
+.angle-libre { display: flex; align-items: center; gap: 8px; }
 .angle-libre input[type=range] { flex: 1; accent-color: var(--accent); }
-.angle-libre b { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
-.libre { display: flex; align-items: center; gap: 6px; color: var(--discret); }
-.libre input { width: 90px; padding: 6px 8px; }
-.quantite { display: flex; align-items: center; gap: 4px; }
-.quantite span { min-width: 24px; text-align: center; font-variant-numeric: tabular-nums; }
-.reglages { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.reglages h2 { margin: 0 0 4px; font-size: 16px; }
-.reglages p { margin: 0; color: var(--discret); font-size: 13px; }
+.angle-libre b { min-width: 42px; text-align: right; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+.libre { display: flex; align-items: center; gap: 8px; color: var(--discret); font-family: var(--mono); font-size: 11px; }
+.libre input { width: 90px; padding: 7px 8px; font-family: var(--mono); font-size: 12px; }
+.quantite { display: flex; align-items: center; gap: 2px; }
+.quantite span { min-width: 26px; text-align: center; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+/* la fiche des réglages : en-tête avec le bouton, puis le tableau Réglage / Valeur */
+.reglages { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: transparent; border-color: var(--encre); }
+.tete-reglages { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.tete-reglages h2 { margin: 0; }
+.tete-reglages button { min-height: 36px; padding: 8px 14px; font-size: 13px; }
+.reglages .tableau { font-size: 12px; }
+.reglages .tableau :is(th, td) { padding: 9px 12px 9px 0; }
+
 .erreurs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.petit { font-size: 13px; margin: 0; }
-.liens-legaux { display: flex; flex-wrap: wrap; gap: 14px; margin-top: auto; padding-top: 8px; font-size: 12px; }
-.liens-legaux a { color: var(--discret); text-decoration: none; }
-.liens-legaux a:hover { color: var(--texte); }
+.petit { font-family: var(--mono); font-size: 11px; line-height: 1.7; margin: 0; }
+.liens-legaux { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--filet); }
+.liens-legaux a { font-family: var(--mono); font-size: 11px; color: var(--discret); text-decoration: none; }
+.liens-legaux a:hover { color: var(--encre); text-decoration: underline; text-underline-offset: 3px; }
 .decouper { min-width: 120px; }
 
 /* téléphone : panneau en bas, replié jusqu'à sa poignée */
 @media (max-width: 860px) {
-  .panneau { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 58vh; border-radius: 18px 18px 0 0; border-bottom: 0; }
+  .panneau { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 58vh;
+    border-right: 0; border-top: 1px solid var(--encre); }
   .replie .panneau { transform: translateY(calc(100% - 52px)); }
-  .poignee, .replie .poignee { position: static; justify-content: center; width: 100%; border: 0; border-bottom: 1px solid var(--bord);
-    border-radius: 18px 18px 0 0; background: transparent; backdrop-filter: none; min-height: 52px; }
-  .poignee-texte { display: inline; font-size: 13px; font-weight: 600; }
-  .contenu { padding: 12px 16px 16px; }
+  .poignee, .replie .poignee { position: static; justify-content: center; width: 100%; border: 0;
+    border-bottom: 1px solid var(--filet); background: transparent; min-height: 52px; }
+  .poignee-texte { display: inline; font-family: var(--mono); font-size: 12px; }
+  .contenu { padding: 16px; }
   .fleche-galerie { left: 50%; }
   .infos-vue { right: 16px; }
 }

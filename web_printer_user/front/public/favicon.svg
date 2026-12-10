@@ -1,1 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#2563eb"/><path d="M18 44h28M22 44l4-20h12l4 20M28 24v-8h8v8" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- Imprimante 3D vue de face (voir src/components/Logo.vue). L'encre suit le thème du navigateur :
+       un favicon tout noir disparaît dans une barre d'onglets sombre. -->
+  <style>
+    .encre { fill: #15161A }
+    @media (prefers-color-scheme: dark) { .encre { fill: #E8E9E3 } }
+  </style>
+  <path class="encre" d="M2 2h28v3H2zM2 27h28v3H2zM2 2h3v28H2zM27 2h3v28h-3z"/>
+  <path fill="#FF5A1F" d="M11 8h10v6H11z"/>
+  <path fill="#FF5A1F" d="M13 14h6l-2 4h-2z"/>
+  <path class="encre" d="M13 19h6v2.5h-6zM11 21.5h10V24H11zM8 24h16v2H8z"/>
+</svg>

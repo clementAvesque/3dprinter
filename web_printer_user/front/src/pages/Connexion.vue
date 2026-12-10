@@ -1,8 +1,12 @@
 <script setup>
+// Connexion à l'espace client. C'est l'étape qui sépare le dépôt (libre, sans compte) de la découpe :
+// le plateau se compose sans rien donner, le devis demande un compte. La colonne de droite le dit,
+// parce que c'est à cet endroit précis que la question se pose.
 import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSession } from '../stores/session.js';
 import { api } from '../api.js';
+import Logo from '../components/Logo.vue';
 
 const session = useSession();
 const route = useRoute();
@@ -30,19 +34,38 @@ async function renvoyer() {
 </script>
 
 <template>
-  <main class="page-etroite">
-    <form class="carte formulaire" @submit.prevent="envoyer">
-      <h1>Connexion</h1>
-      <label>E-mail<input v-model="email" type="email" required maxlength="254" autocomplete="email"></label>
-      <label>Mot de passe<input v-model="motdepasse" type="password" required maxlength="256" autocomplete="current-password"></label>
-      <p v-if="erreur" class="erreur" role="alert">{{ erreur }}</p>
-      <button v-if="nonVerifie" type="button" class="secondaire" @click="renvoyer">Renvoyer le lien de confirmation</button>
-      <p v-if="info" class="info">{{ info }}</p>
-      <button class="primaire" :disabled="occupe">Se connecter</button>
-      <div class="liens">
-        <RouterLink to="/mot-de-passe-oublie" class="lien">Mot de passe oublié ?</RouterLink>
-        <RouterLink to="/inscription" class="lien">Créer un compte</RouterLink>
+  <main class="page-contenu">
+    <section class="accroche">
+      <div class="texte">
+        <p class="etiquette">Espace client</p>
+        <h1>Connexion</h1>
+        <form class="formulaire" @submit.prevent="envoyer">
+          <label>E-mail<input v-model="email" type="email" required maxlength="254" autocomplete="email"></label>
+          <label>Mot de passe<input v-model="motdepasse" type="password" required maxlength="256" autocomplete="current-password"></label>
+          <p v-if="erreur" class="erreur" role="alert">{{ erreur }}</p>
+          <button v-if="nonVerifie" type="button" class="secondaire" @click="renvoyer">Renvoyer le lien de confirmation</button>
+          <p v-if="info" class="info">{{ info }}</p>
+          <button class="primaire" :disabled="occupe">Se connecter</button>
+          <div class="liens">
+            <RouterLink to="/mot-de-passe-oublie" class="lien">Mot de passe oublié ?</RouterLink>
+            <RouterLink to="/inscription" class="lien">Créer un compte</RouterLink>
+          </div>
+        </form>
       </div>
-    </form>
+      <div class="panneau quadrille">
+        <p class="etiquette">Pas encore de compte ?</p>
+        <div class="marque-geante"><Logo :taille="220" /></div>
+        <p>
+          Tu peux déposer tes fichiers et les placer sur le plateau sans compte. Pour lancer la découpe et
+          obtenir ton devis (poids, durée et prix), il faut être connecté.
+        </p>
+      </div>
+    </section>
   </main>
 </template>
+
+<style scoped>
+.accroche h1 { margin-bottom: 32px; }
+.marque-geante { flex: 1; display: grid; place-items: center; padding: 40px 0; }
+.panneau p:last-child { font-size: 15px; }
+</style>

@@ -10,7 +10,7 @@ import { euros, grammes, duree, nbPieces } from './contenu/formats.js';
 const SITE = 'https://printable-3d.fr';
 const ACCUEIL = {
   titre: 'Impression 3D à la demande',
-  description: 'Fais imprimer tes fichiers STL en PLA : prix au gramme, précision ISO 2768-m, expédition sous deux semaines. Devis immédiat en ligne.',
+  description: 'Fais imprimer tes fichiers STL en PLA : prix au gramme, précision ISO 2768-m, expédition sous une semaine. Devis immédiat en ligne.',
 };
 
 // Toutes les pages sont chargées à la demande, l'atelier compris : importé statiquement, il entraînait
@@ -21,7 +21,7 @@ export const routes = [
     // C'était l'inverse : la page que tous les liens désignent n'avait pas une phrase à offrir, et son
     // titre doublait celui de /impression-3d — deux pages pour une même recherche, aucune ne gagne.
     { path: '/', name: 'accueil', component: () => import('./pages/Impression3d.vue'),
-      meta: { ...ACCUEIL, ecrite: true, plan: '2026-12-07' } },
+      meta: { ...ACCUEIL, ecrite: true, plan: '2026-12-11' } },
     // L'atelier n'est ni écrit au build ni annoncé dans le plan du site : c'est une application, son
     // contenu est un plateau en 3D, et la page servie n'a donc rien à lire — elle porterait le titre et
     // la description de l'accueil, soit deux adresses qui s'annoncent pareil, l'erreur que /impression-3d
@@ -62,27 +62,27 @@ export const routes = [
     // commande de bout en bout et ce à quoi reconnaître un service sérieux, pas une seconde page de
     // vente qui se disputerait la requête de l'accueil.
     { path: '/impression-3d-en-ligne', name: 'enLigne', component: () => import('./pages/ImpressionEnLigne.vue'),
-      meta: { titre: 'Impression 3D en ligne : comment ça marche', ecrite: true, article: true, plan: '2026-12-08',
+      meta: { titre: 'Impression 3D en ligne : comment ça marche', ecrite: true, article: true, plan: '2026-12-11',
         description: "Déposer un STL, voir le prix en quelques secondes, payer, recevoir : les étapes d'une commande en ligne, les délais réels, et quoi vérifier avant d'envoyer un fichier." } },
     { path: '/prix-impression-3d', name: 'prix', component: () => import('./pages/PrixImpression3d.vue'),
-      meta: { titre: "Prix d'une impression 3D", ecrite: true, article: true, plan: '2026-12-08',
+      meta: { titre: "Prix d'une impression 3D", ecrite: true, article: true, plan: '2026-12-11',
         description: "0,20 € le gramme de PLA, livraison au poids du colis, exemples chiffrés : ce que coûte vraiment une pièce imprimée en 3D, sans devis à attendre." } },
     { path: '/precision-impression-3d', name: 'precision', component: () => import('./pages/PrecisionImpression3d.vue'),
-      meta: { titre: "Précision d'une impression 3D", ecrite: true, article: true, plan: '2026-12-08',
+      meta: { titre: "Précision d'une impression 3D", ecrite: true, article: true, plan: '2026-12-11',
         description: "Tolérances ISO 2768-m, buse de 0,4 mm, couches de 0,20 mm : la précision réelle d'une impression FDM, et comment dessiner pour l'obtenir." } },
     { path: '/pla-impression-3d', name: 'pla', component: () => import('./pages/PlaImpression3d.vue'),
-      meta: { titre: 'Le PLA : températures, résistance et limites', ecrite: true, article: true, plan: '2026-12-08',
+      meta: { titre: 'Le PLA : températures, résistance et limites', ecrite: true, article: true, plan: '2026-12-11',
         description: "À quelle température le PLA se ramollit, ce qu'il supporte, ce qu'il ne supporte pas, et quand ce n'est pas la bonne matière." } },
     { path: '/pieces-de-rechange-3d', name: 'rechange', component: () => import('./pages/PiecesDeRechange.vue'),
-      meta: { titre: 'Faire imprimer une pièce de rechange', ecrite: true, article: true, plan: '2026-12-08',
+      meta: { titre: 'Faire imprimer une pièce de rechange', ecrite: true, article: true, plan: '2026-12-11',
         description: "Faire réimprimer une pièce détachée que le fabricant ne vend plus : ce qui marche, où trouver le fichier STL, comment mesurer, ce que ça coûte." } },
     { path: '/boitier-sur-mesure-3d', name: 'boitier', component: () => import('./pages/BoitierSurMesure.vue'),
-      meta: { titre: 'Boîtier sur mesure imprimé en 3D', ecrite: true, article: true, plan: '2026-12-08',
+      meta: { titre: 'Boîtier sur mesure imprimé en 3D', ecrite: true, article: true, plan: '2026-12-11',
         description: "Un boîtier dessiné autour de ta carte électronique : épaisseurs, jeux, vis, ouïes de ventilation et volume maximal." } },
-    { path: '/projets-iot', name: 'projetsIot', component: () => import('./pages/ProjetsIot.vue'), meta: { titre: 'Création de projets IoT', ecrite: true, article: true, plan: '2026-12-04', description: 'Conception et réalisation d\'objets connectés : boîtier imprimé en 3D, logiciel embarqué, liaison sécurisée et interface de pilotage.' } },
-    { path: '/cgv', name: 'cgv', component: () => import('./pages/Cgv.vue'), meta: { titre: 'Conditions générales de vente', ecrite: true, plan: '2026-12-02', description: 'Prix, délais, garanties et droit de rétractation applicables aux commandes d\'impression 3D.' } },
-    { path: '/mentions-legales', name: 'mentions', component: () => import('./pages/MentionsLegales.vue'), meta: { titre: 'Mentions légales', ecrite: true, plan: '2026-12-02', description: 'Éditeur du site, hébergeur, propriété intellectuelle et signalement de contenu.' } },
-    { path: '/confidentialite', name: 'confidentialite', component: () => import('./pages/Confidentialite.vue'), meta: { titre: 'Confidentialité', ecrite: true, plan: '2026-12-02', description: 'Données recueillies, durées de conservation, destinataires et droits sur tes données.' } },
+    { path: '/projets-iot', name: 'projetsIot', component: () => import('./pages/ProjetsIot.vue'), meta: { titre: 'Création de projets IoT', ecrite: true, article: true, plan: '2026-12-11', description: 'Conception et réalisation d\'objets connectés : boîtier imprimé en 3D, logiciel embarqué, liaison sécurisée et interface de pilotage.' } },
+    { path: '/cgv', name: 'cgv', component: () => import('./pages/Cgv.vue'), meta: { titre: 'Conditions générales de vente', ecrite: true, plan: '2026-12-11', description: 'Prix, délais, garanties et droit de rétractation applicables aux commandes d\'impression 3D.' } },
+    { path: '/mentions-legales', name: 'mentions', component: () => import('./pages/MentionsLegales.vue'), meta: { titre: 'Mentions légales', ecrite: true, plan: '2026-12-11', description: 'Éditeur du site, hébergeur, propriété intellectuelle et signalement de contenu.' } },
+    { path: '/confidentialite', name: 'confidentialite', component: () => import('./pages/Confidentialite.vue'), meta: { titre: 'Confidentialité', ecrite: true, plan: '2026-12-11', description: 'Données recueillies, durées de conservation, destinataires et droits sur tes données.' } },
     // Adresse qui ne correspond à rien : une vraie page « introuvable ». Renvoyer vers l'accueil, comme
     // avant, faisait répondre 200 avec le contenu de l'accueil à un nombre illimité d'adresses — des
     // doublons que la Search Console signale en « soft 404 ». Le serveur répond 404 sur ces adresses

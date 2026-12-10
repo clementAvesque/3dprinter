@@ -374,51 +374,54 @@ async function deconnexion() {
 /* photos d'un projet : vignettes dans la liste, chacune avec sa croix, et le champ de fichier déguisé en bouton */
 .photos-projet { display: flex; gap: 6px; }
 .tenue-photo { position: relative; line-height: 0; }
-.vignette-photo { width: 64px; height: 48px; object-fit: cover; border-radius: 8px; border: 1px solid var(--bord); }
+.vignette-photo { width: 64px; height: 48px; object-fit: cover; border-radius: 0; border: 1px solid var(--filet); }
 .croix-photo {
   position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%;
-  border: 1px solid var(--bord); background: var(--fond-carte); color: var(--texte);
+  border: 1px solid var(--filet); background: var(--panneau); color: var(--texte);
   font-size: 13px; line-height: 1; cursor: pointer; padding: 0;
 }
 .fichier-photo { cursor: pointer; display: inline-flex; align-items: center; }
 .fichier-photo input { position: absolute; width: 0; height: 0; opacity: 0; }
-.espace { width: 100%; max-width: 1100px; margin: 0 auto; padding: 28px 20px 40px; display: flex; flex-direction: column; gap: 20px; }
-.haut { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.espace { width: 100%; max-width: 1180px; margin: 0 auto; padding: 40px var(--marge) 72px; display: flex; flex-direction: column; gap: 28px; }
+.haut { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;
+  padding-bottom: 24px; border-bottom: 1px solid var(--encre); }
 .haut h1 { margin: 0 0 4px; }
 .haut p { margin: 0; }
 .mise-en-page { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; align-items: start; }
-.menu { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 4px; }
+.menu { position: sticky; top: 92px; display: flex; flex-direction: column; gap: 0; border-left: 1px solid var(--filet); }
 .menu button { display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; border: 0; background: transparent;
-  padding: 10px 12px; color: var(--discret); }
-.menu button:hover { background: var(--fond-champ); color: var(--texte); }
-.menu button.actif { background: var(--fond-carte); color: var(--texte); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent), 0 1px 3px rgba(0, 0, 0, .08); }
-.menu small { min-width: 22px; padding: 0 6px; border-radius: 999px; background: var(--fond-champ); text-align: center; font-size: 12px; color: var(--discret); }
+  padding: 11px 12px; color: var(--discret); font-family: var(--mono); font-size: 12px; letter-spacing: 0.06em;
+  text-transform: uppercase; font-weight: 400; }
+.menu button:hover { background: var(--panneau); color: var(--texte); }
+.menu button.actif { background: var(--panneau); color: var(--encre); box-shadow: inset 2px 0 0 var(--accent); }
+.menu small { min-width: 22px; padding: 1px 6px; background: var(--panneau); text-align: center;
+  font-family: var(--mono); font-size: 11px; color: var(--discret); }
 .rubrique { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .titre-ligne { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .titre-ligne h2 { margin: 0; }
 .ligne-devis { flex-direction: column; align-items: stretch !important; }
 .ligne { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .grow { flex: 1; min-width: 0; }
-.origine { color: var(--accent); }
+.origine { color: var(--encre); }
 .coche { display: flex; align-items: center; }
 .coche input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 .coche.inactive { opacity: .35; }
 .commander { align-self: flex-start; margin-top: 10px; }
-.pastille-galerie { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; color: var(--ok);
+.pastille-galerie { font-family: var(--mono); font-size: 11px; letter-spacing: .06em; padding: 3px 8px; color: var(--ok);
   background: color-mix(in srgb, var(--ok) 12%, transparent); }
 button.petit { padding: 6px 12px; font-size: 14px; }
 .petit { font-size: 13px; margin: 0; }
-.publier { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: var(--fond-champ); }
+.publier { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 0; background: var(--panneau); }
 .publier label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 .boutons { display: flex; gap: 8px; flex-wrap: wrap; }
 .formulaire-compte { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; margin-top: 6px; }
 .formulaire-compte label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; min-width: 0; }
 .formulaire-compte label small { font-size: 12px; }
 .formulaire-compte .large { grid-column: 1 / -1; }
-.formulaire-compte select { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--bord-fort); background: var(--fond-champ); }
+.formulaire-compte select { padding: 10px 12px; border-radius: 0; border: 1px solid var(--encre); background: var(--panneau); }
 .case { flex-direction: row !important; align-items: center; gap: 8px !important; }
 .case input { width: 18px; height: 18px; accent-color: var(--danger); }
-.danger { border-color: color-mix(in srgb, var(--danger) 35%, var(--bord)); }
+.danger { border-color: color-mix(in srgb, var(--danger) 35%, var(--filet)); }
 button.rouge { color: var(--danger); }
 button.rouge:hover:not(:disabled) { border-color: var(--danger); }
 button.rouge.plein { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 600; }
@@ -428,7 +431,8 @@ button.rouge.plein { background: var(--danger); border-color: var(--danger); col
   .mise-en-page { grid-template-columns: minmax(0, 1fr); }
   .menu { position: static; flex-direction: row; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
   .menu button { white-space: nowrap; flex: none; }
-  .menu button.actif { box-shadow: inset 0 -3px 0 var(--accent); }
+  .menu { border-left: 0; border-bottom: 1px solid var(--filet); }
+  .menu button.actif { box-shadow: inset 0 -2px 0 var(--accent); }
   .formulaire-compte { grid-template-columns: minmax(0, 1fr); }
 }
 </style>
