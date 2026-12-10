@@ -57,10 +57,15 @@
         </g>
       </g>
 
-      <!-- la buse reprend le dessin du logo : bloc de chauffe en encre, buse en accent -->
-      <g class="buse" transform="translate(215 249)">
-        <path class="bloc" d="M-25 -14h50v18h-50z" />
-        <path class="pointe" d="M-9 4h18l-6 10h-6z" />
+      <!-- La buse reprend le dessin du logo : bloc de chauffe en encre, buse en accent.
+           Deux groupes imbriqués, et non un seul : sur un même élément, la propriété CSS « transform »
+           de l'animation remplace l'attribut « transform » au lieu de s'y ajouter, et la buse partirait
+           du coin de l'image. Le groupe du dehors pose donc la position de départ, celui du dedans bouge. -->
+      <g transform="translate(215 249)">
+        <g class="buse">
+          <path class="bloc" d="M-25 -14h50v18h-50z" />
+          <path class="pointe" d="M-9 4h18l-6 10h-6z" />
+        </g>
       </g>
     </svg>
     <figcaption class="etiquette">couche 0,2 mm · buse 0,4 mm</figcaption>
