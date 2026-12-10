@@ -127,6 +127,8 @@ h1, h2, h3, h4 {
   text-wrap: balance;
 }
 h1 { font-size: clamp(38px, 4.6vw, 62px); }
+/* un mot plus large que sa colonne (une adresse, « Confidentialité ») se coupe au lieu de sortir */
+body { overflow-wrap: break-word; }
 h2 { font-size: clamp(30px, 3.4vw, 52px); }
 h3 { font-size: clamp(19px, 1.5vw, 22px); line-height: 1.3; letter-spacing: -0.01em; font-stretch: 100%; }
 p { margin: 0; }
@@ -265,6 +267,31 @@ input:not([type=range]):focus, select:focus, textarea:focus { border-color: var(
 .bouton-compte:hover, .bouton-compte.router-link-active { background: var(--encre); color: var(--fond); }
 .bouton-compte.principal { background: var(--encre); border-color: var(--encre); color: var(--fond); }
 .bouton-compte.principal:hover { background: var(--accent); border-color: var(--accent); color: var(--sur-accent); }
+/* bouton du menu de téléphone : il n'apparaît que sous 560 px (voir plus bas) */
+.bouton-menu {
+  display: none; align-items: center; justify-content: center;
+  width: 44px; min-height: 44px; padding: 0;
+  border: 1px solid var(--encre); background: transparent; color: var(--encre);
+}
+.bouton-menu:hover { background: var(--encre); color: var(--fond); }
+
+/* le plan du site déplié sous la barre : une ligne par page, rien de caché */
+.menu-site {
+  position: sticky; top: 73px; z-index: 9;
+  display: flex; flex-direction: column;
+  padding: 8px var(--marge) 20px;
+  background: var(--fond); border-bottom: 1px solid var(--encre);
+  max-height: calc(100vh - 73px); overflow-y: auto; overscroll-behavior: contain;
+}
+.menu-site .etiquette { padding: 16px 0 6px; border-bottom: 1px solid var(--filet); }
+.menu-site a {
+  display: flex; align-items: center; min-height: 48px;
+  color: var(--texte); text-decoration: none; font-size: 17px;
+  border-bottom: 1px solid var(--filet);
+}
+.menu-site a:hover, .menu-site a.router-link-active { color: var(--encre); }
+.menu-site a.router-link-active::before { content: '—'; margin-right: 10px; color: var(--accent); }
+
 /* atelier : en-tête posée sur le plateau 3D */
 .entete.flottante { background: color-mix(in srgb, var(--fond) 86%, transparent); backdrop-filter: blur(10px); }
 
@@ -292,7 +319,7 @@ input:not([type=range]):focus, select:focus, textarea:focus { border-color: var(
 }
 .formulaire { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 18px; }
 /* Le libellé d'un champ se lit comme une cote : mono, capitales espacées, au-dessus du champ.
-   Le champ, lui, reprend la police du texte — « font: inherit » le ferait hériter du mono du libellé. */
+   Le champ, lui, reprend la police du texte — « font: inherit » le ferait hériter du mono du libellé.
    Un libellé qui porte une case à cocher ou un bouton radio (.choix) garde le texte courant : c'est une
    phrase, pas une étiquette. */
 .formulaire label:not(.choix), .fenetre label:not(.choix) {
@@ -541,12 +568,45 @@ caption { text-align: left; padding: 12px 14px 12px 0; }
   .etape::after, .etape + .etape::after { left: 14px; right: 0; }
   .etape + .etape::before { left: 0; }
 }
+/* En dessous de 820 px, la barre ne tient plus « Galerie », « Projets IoT », « Se connecter »,
+   le compte et l'appel côte à côte. Les liens en texte passent alors dans le menu, qui donne le plan
+   du site en entier : rien ne disparaît — « Se connecter » n'est nulle part ailleurs. */
+@media (max-width: 820px) {
+  .entete { gap: 10px; }
+  .lien-entete { display: none; }
+  .bouton-menu { display: flex; }
+  /* « Mon compte » se réduit à son icône : son libellé est dans le menu, et la barre doit laisser
+     la place à l'appel et au bouton du menu. */
+  .bouton-compte { padding: 0 12px; font-size: 14px; }
+  .bouton-compte:not(.principal) { padding: 0; width: 44px; justify-content: center; }
+  .bouton-compte:not(.principal) span { display: none; }
+}
+
 @media (max-width: 560px) {
   body { font-size: 16px; }
-  .entete { gap: 10px; }
   .marque span { display: none; }
-  .lien-entete { display: none; }        /* place comptée : l'appel et le compte priment */
-  .bouton-compte { padding: 0 12px; }
+
+  /* tableaux : plus serrés, pour que les cinq colonnes tiennent sans rogner une valeur */
+  :where(.page-contenu) table, .tableau, .fiche table { font-size: 12px; }
+  :where(.page-contenu) :is(th, td), .tableau :is(th, td) { padding: 10px 8px 10px 0; }
+  .fiche th, .fiche td { padding: 9px 10px; }
+}
+
+/* ------------------------------------------------------------------ petits téléphones (320 px)
+   Marges et corps réduits d'un cran : à cette largeur, le titre d'une page et la barre du haut ne
+   tiennent plus au corps du téléphone courant. */
+@media (max-width: 400px) {
+  :root { --marge: 16px; }
+  h1 { font-size: clamp(28px, 8.6vw, 38px); }
+  h2 { font-size: clamp(24px, 7.4vw, 30px); }
+  .page-etroite h1, .carte h1 { font-size: 26px; }
+  .bande.final :is(h1, h2) { font-size: clamp(32px, 11vw, 44px); }
+  .prix-geant { font-size: clamp(54px, 17vw, 72px); }
+  .bouton-compte { font-size: 13px; }
+  .bouton-compte.principal { padding: 0 10px; }
+  :where(.page-contenu) table, .tableau, .fiche table { font-size: 11px; }
+  :where(.page-contenu) :is(th, td), .tableau :is(th, td) { padding: 9px 6px 9px 0; }
+  .fiche th, .fiche td { padding: 8px 8px; }
 }
 
 /* réglage système « réduire les animations » : tout est figé */

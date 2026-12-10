@@ -390,6 +390,9 @@ function apresConnexion() {
 .replie .poignee { right: -148px; }
 .replie .poignee-texte { display: inline; font-family: var(--mono); font-size: 12px; font-weight: 400; white-space: nowrap; }
 .contenu { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 16px; padding: 20px; overscroll-behavior: contain; }
+/* Le panneau defile : sans cela, ses blocs se font ecraser a leur hauteur minimale des que le contenu
+   depasse, et le texte des cartes sort de son cadre. */
+.contenu > * { flex: 0 0 auto; }
 
 /* bandeau d'état du plateau : à gauche la machine, à droite le total */
 .infos-vue { position: fixed; z-index: 2; right: 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start;

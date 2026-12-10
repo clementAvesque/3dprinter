@@ -429,8 +429,11 @@ button.rouge.plein { background: var(--danger); border-color: var(--danger); col
 @media (max-width: 760px) {
   .espace { padding: 20px 16px 32px; }
   .mise-en-page { grid-template-columns: minmax(0, 1fr); }
-  .menu { position: static; flex-direction: row; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
-  .menu button { white-space: nowrap; flex: none; }
+  /* Les six rubriques se rangent sur plusieurs lignes plutot que de defiler sur le cote : sur un
+     telephone, celles qui depassent de l'ecran ne se trouvent plus. */
+  .menu { position: static; flex-direction: row; flex-wrap: wrap; gap: 0;
+    border-left: 0; border-top: 1px solid var(--filet); border-bottom: 1px solid var(--filet); }
+  .menu button { white-space: nowrap; flex: 1 1 auto; justify-content: flex-start; padding: 12px 10px; }
   .menu { border-left: 0; border-bottom: 1px solid var(--filet); }
   .menu button.actif { box-shadow: inset 0 -2px 0 var(--accent); }
   .formulaire-compte { grid-template-columns: minmax(0, 1fr); }
