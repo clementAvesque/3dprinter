@@ -30,7 +30,7 @@ Réalisé le 7 décembre 2026 sur le code de `web_printer_user/front` et sur le 
 | P0-2 accueil sans contenu, cannibalisation | **fait** — l'accueil est la page de contenu, l'atelier est sur `/atelier` |
 | P0-3 soft 404 et doublons d'URL | **fait** |
 | P0-4 trois noms d'hôte sans redirection | **fait** |
-| P1-5 Search Console et Bing | **à faire par toi** (compte Google + DNS OVH, voir plus bas) |
+| P1-5 Search Console et Bing | Google **fait** (top 3 sur « printable 3d ») ; Bing **à faire par toi** — index vide, voir plus bas |
 | P1-6 three.js sur toutes les pages | **fait** — fichier d'entrée : 633 ko → 114 ko |
 | P1-7 image de partage absente | **fait** |
 | P1-8 FAQ non balisée | **fait** — FAQPage sur l'accueil, depuis la même source que le texte |
@@ -230,8 +230,26 @@ l'accès à la zone DNS. Les étapes :
 5. Même chose sur [Bing Webmaster Tools](https://www.bing.com/webmasters) — qui alimente aussi ChatGPT
    et Copilot — où l'on peut importer directement la propriété depuis la Search Console.
 
-Ensuite, **IndexNow** (un simple appel HTTP avec une clé déposée à la racine du site, aucun traceur,
-aucune donnée de visiteur) préviendra Bing à chaque publication.
+**Mesuré le 11 décembre 2026** : `site:printable-3d.fr` ne rend **aucun résultat** sur Bing ni sur
+DuckDuckGo, alors que Google place le site dans les trois premiers sur « printable 3d ». Le site n'est
+donc pas mal classé ailleurs — il est absent de l'index de Bing, et avec lui de DuckDuckGo, Ecosia,
+Yahoo et Qwant, qui s'appuient tous dessus. Ce n'est pas un défaut technique : interrogé avec l'agent
+de Bingbot, le serveur répond 200 avec le HTML complet, `robots.txt` autorise tout et déclare le plan
+du site. Bing n'a simplement jamais été prévenu, et un domaine neuf sans lien entrant n'est pas
+découvert tout seul. L'étape 5 ci-dessus est donc la plus rentable de cette liste.
+
+**IndexNow — fait.** `scripts/indexnow.py` annonce les pages du plan du site à Bing, Yandex, Seznam et
+Naver en un seul appel (aucun traceur, aucune donnée de visiteur). La clé est déposée à la racine du
+site, comme le protocole l'exige — elle n'est pas secrète, c'est elle qui prouve que l'envoi vient du
+propriétaire du domaine. À relancer après chaque déploiement qui change le contenu d'une page :
+
+```
+python scripts/indexnow.py          # depuis web_printer_user/front
+python scripts/indexnow.py --liste  # voir ce qui partirait, sans rien envoyer
+```
+
+Premier envoi accepté (202) le 11 décembre 2026, 16 adresses. IndexNow accélère les mises à jour une
+fois le site connu de Bing ; il ne remplace pas la vérification dans Bing Webmaster Tools.
 
 ### P1-6. three.js est téléchargé sur toutes les pages — **corrigé**
 
