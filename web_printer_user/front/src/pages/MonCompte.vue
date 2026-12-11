@@ -194,7 +194,13 @@ async function deconnexion() {
         <!-- commandes -->
         <section v-if="onglet === 'commandes'" class="carte">
           <h2>Commandes</h2>
-          <p v-if="!commandes.length" class="discret">Aucune commande pour l'instant.</p>
+          <template v-if="!commandes.length">
+            <p class="discret">Aucune commande pour l'instant.</p>
+            <div class="appels">
+              <RouterLink to="/atelier" class="appel">Déposer mes fichiers</RouterLink>
+              <RouterLink to="/galerie" class="appel discrete">Partir d'un projet de la galerie</RouterLink>
+            </div>
+          </template>
           <ul class="liste">
             <li v-for="c in commandes" :key="c.id">
               <span>Commande {{ c.ref }} · {{ date(c.cree_le) }}<template v-if="c.devis_ids?.length > 1"> · {{ c.devis_ids.length }} devis</template></span>

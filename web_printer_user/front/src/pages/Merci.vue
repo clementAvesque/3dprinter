@@ -40,7 +40,12 @@ onBeforeUnmount(() => clearTimeout(minuteur));
         <p class="discret">Un e-mail de confirmation t'a été envoyé. Nous vérifions ta commande puis l'imprimons :
           expédition sous 1 semaine en général, 2 mois au plus. Tu seras prévenu à chaque étape.</p>
       </div>
-      <RouterLink to="/compte" class="lien">Voir mes commandes</RouterLink>
+      <!-- Deux suites possibles : suivre cette commande, ou en lancer une autre tant que le fichier
+           est encore sous la main. -->
+      <div class="appels">
+        <RouterLink to="/compte" class="appel">Suivre ma commande</RouterLink>
+        <RouterLink to="/atelier" class="appel discrete">Imprimer autre chose</RouterLink>
+      </div>
     </template>
     <template v-else-if="commande">
       <div class="carte">

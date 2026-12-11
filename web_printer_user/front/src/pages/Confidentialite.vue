@@ -182,5 +182,16 @@ const MAJ = '11 décembre 2026';
         </section>
       </div>
     </section>
+
+    <!-- Appel de fin : ces pages se lisent souvent depuis un moteur de recherche, elles ne doivent pas
+         finir en cul-de-sac. -->
+    <section class="bande final">
+      <h2>Tes fichiers restent à toi</h2>
+      <p>Un STL déposé sert à imprimer ta pièce, rien d'autre : il n'est ni partagé, ni revendu, et tu peux le supprimer depuis ton compte.</p>
+      <div class="appels">
+        <RouterLink to="/atelier" class="appel">Déposer mes fichiers</RouterLink>
+        <RouterLink to="/prix-impression-3d" class="appel discrete">Voir les prix</RouterLink>
+      </div>
+    </section>
   </main>
 </template>

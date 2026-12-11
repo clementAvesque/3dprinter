@@ -93,24 +93,29 @@ pas = FIN / N
 images = []
 for i in range(N):
     g = max(demi_largeur(i), 12.0)
-    y = y_haut(i) - 30.0                 # la buse se tient juste au-dessus de la couche en cours
+    y = y_haut(i) - 14.0                 # la pointe touche le haut de la couche en cours
     a, b = (-g, g) if i % 2 == 0 else (g, -g)
     images.append((i * pas, a, y))
     images.append(((i + 1) * pas - 0.4, b, y))
 images.append((FIN + 4, 0, y_haut(N - 1) - 70))   # elle se retire pendant que la pièce se range
 images.append((100, 0, y_haut(N - 1) - 70))
 buse = '\n'.join(
-    f'  {n(t)}% {{ transform: translate({n(x)}px, {n(y - (y_haut(0) - 30.0))}px); }}'
+    f'  {n(t)}% {{ transform: translate({n(x)}px, {n(y - (y_haut(0) - 14.0))}px); }}'
     for t, x, y in images)
 
 # ---------------------------------------------------------------- apparition des couches
-retards = '\n'.join(
-    f'.couches path:nth-child({i + 1}) {{ animation-delay: {i * pas * CYCLE / 100:.2f}s; }}'
-    for i in range(N))
+regles, images_couches = [], []
+for i in range(N):
+    debut, apparue = i * pas, i * pas + pas * 0.5
+    regles.append(f'.couches path:nth-child({i + 1}) {{ animation-name: couche-{i + 1}; }}')
+    tenue = f'0%' if i == 0 else f'0%, {n(debut)}%'
+    images_couches.append(
+        f'@keyframes couche-{i + 1} {{ {tenue} {{ opacity: 0; }} {n(apparue)}%, 100% {{ opacity: 1; }} }}')
+retards = '\n'.join(regles) + '\n' + '\n'.join(images_couches)
 
 vue = f'''<script setup>
 // Le hero de l'accueil : une pièce qui s'imprime couche par couche, en boucle de {int(CYCLE)} secondes.
-// Dessin et images-clés produits par un script (scratchpad/gen-hero.py) : {N} paliers, le profil réel de
+// Dessin et images-clés produits par un script (scripts/hero.py) : {N} paliers, le profil réel de
 // la pièce à chaque hauteur, et la buse qui change de sens à chaque couche. Le contour de la pièce finale
 // reste en pointillés pendant toute l'impression — on voit où ça va.
 //
@@ -146,7 +151,7 @@ vue = f'''<script setup>
            Deux groupes imbriqués, et non un seul : sur un même élément, la propriété CSS « transform »
            de l'animation remplace l'attribut « transform » au lieu de s'y ajouter, et la buse partirait
            du coin de l'image. Le groupe du dehors pose donc la position de départ, celui du dedans bouge. -->
-      <g transform="translate({n(CX)} {n(y_haut(0) - 30.0)})">
+      <g transform="translate({n(CX)} {n(y_haut(0) - 14.0)})">
         <g class="buse">
           <path class="bloc" d="M-25 -14h50v18h-50z" />
           <path class="pointe" d="M-9 4h18l-6 10h-6z" />
@@ -169,15 +174,14 @@ svg {{ width: 100%; height: auto; display: block; }}
 .buse .bloc {{ fill: var(--encre); }}
 .buse .pointe {{ fill: var(--accent); }}
 
-.couches path {{ opacity: 0; animation: couche {int(CYCLE)}s linear infinite; }}
+/* Chaque couche a ses propres images-clés, posées sur le même cycle de {int(CYCLE)} s que la pièce et
+   la buse. Un « animation-delay » ferait repartir la couche {int(CYCLE)} s après SON départ à elle : au
+   deuxième tour, elles seraient déjà toutes allumées et la pièce réapparaîtrait entière d'un coup. */
+.couches path {{ opacity: 0; animation: {int(CYCLE)}s linear infinite; }}
 {retards}
 .piece {{ animation: ranger {int(CYCLE)}s linear infinite; }}
 .buse {{ animation: buse {int(CYCLE)}s linear infinite; }}
 
-@keyframes couche {{
-  0%, {n(pas / 2)}% {{ opacity: 0; }}
-  {n(pas)}%, 100% {{ opacity: 1; }}
-}}
 @keyframes ranger {{
   0%, {n(FIN + 3)}% {{ transform: translateY(0); opacity: 1; }}
   {n(FIN + 12)}%, 99.9% {{ transform: translateY(-130px); opacity: 0; }}

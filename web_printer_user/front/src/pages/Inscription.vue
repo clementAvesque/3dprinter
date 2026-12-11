@@ -34,6 +34,11 @@ async function envoyer() {
       <p v-if="erreur" class="erreur" role="alert">{{ erreur }}</p>
       <button class="primaire" :disabled="occupe">Créer mon compte</button>
       <RouterLink to="/connexion" class="lien">J'ai déjà un compte</RouterLink>
+      <!-- On ne force pas le compte : deposer et placer ses pieces se fait sans, le compte sert
+           a lancer la decoupe. Le dire ici evite d'abandonner la page. -->
+      <p class="discret">Déposer tes fichiers et les placer sur le plateau ne demande pas de compte :
+        <RouterLink to="/atelier" class="lien">va à l'atelier</RouterLink>. Le compte sert à lancer la
+        découpe et à recevoir ton devis.</p>
     </form>
   </main>
 </template>

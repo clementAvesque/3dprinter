@@ -12,9 +12,14 @@
       Cette adresse ne correspond à aucune page du site. Elle a peut-être été mal recopiée, ou la page
       a changé d'adresse depuis le lien que tu as suivi.
     </p>
+    <div class="appels">
+      <RouterLink to="/atelier" class="appel">Déposer mes fichiers</RouterLink>
+      <RouterLink to="/" class="appel discrete">Comment ça marche</RouterLink>
+    </div>
     <p class="liens">
-      <RouterLink to="/">Comment fonctionne l'impression</RouterLink>
-      <RouterLink to="/atelier">Déposer mes fichiers</RouterLink>
+      <RouterLink to="/galerie">Voir la galerie</RouterLink>
+      <RouterLink to="/prix-impression-3d">Les prix</RouterLink>
+      <RouterLink to="/impression-3d-en-ligne">Commander en ligne</RouterLink>
     </p>
   </main>
 </template>

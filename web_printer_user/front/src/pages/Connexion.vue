@@ -54,11 +54,17 @@ async function renvoyer() {
       </div>
       <div class="panneau quadrille">
         <p class="etiquette">Pas encore de compte ?</p>
-        <div class="marque-geante"><Logo :taille="220" /></div>
+        <div class="marque-geante"><Logo :taille="104" /></div>
         <p>
           Tu peux déposer tes fichiers et les placer sur le plateau sans compte. Pour lancer la découpe et
           obtenir ton devis (poids, durée et prix), il faut être connecté.
         </p>
+        <!-- La porte d'entrée depuis la connexion : déposer ses fichiers ne demande pas de compte,
+             autant le proposer ici plutôt que de laisser la page sans issue. -->
+        <div class="appels">
+          <RouterLink to="/atelier" class="appel">Déposer mes fichiers</RouterLink>
+          <RouterLink to="/inscription" class="appel discrete">Créer un compte</RouterLink>
+        </div>
       </div>
     </section>
   </main>
@@ -66,6 +72,11 @@ async function renvoyer() {
 
 <style scoped>
 .accroche h1 { margin-bottom: 32px; }
-.marque-geante { flex: 1; display: grid; place-items: center; padding: 40px 0; }
-.panneau p:last-child { font-size: 15px; }
+/* La marque tient lieu d'illustration : assez grande pour se lire, pas au point d'occuper la page.
+   « .accroche svg » (src/style.css) étire les dessins du bandeau sur toute la largeur — c'est fait
+   pour l'animation de l'accueil, pas pour un logo : on lui rend sa taille. */
+.marque-geante { display: grid; place-items: center; padding: 8px 0 20px; }
+.marque-geante svg { width: 104px; height: 104px; color: var(--encre); }
+.panneau p { font-size: 15px; }
+.appels { margin-top: auto; padding-top: 16px; }
 </style>

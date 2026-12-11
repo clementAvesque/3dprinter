@@ -1,0 +1,15 @@
+{
+  "name": "Printable 3D",
+  "short_name": "Printable 3D",
+  "description": "Impression 3D à la demande : dépose tes fichiers STL, vois le prix, reçois tes pièces.",
+  "start_url": "/",
+  "display": "browser",
+  "lang": "fr",
+  "background_color": "#ECEDE8",
+  "theme_color": "#ECEDE8",
+  "icons": [
+    { "src": "/icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icone-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
