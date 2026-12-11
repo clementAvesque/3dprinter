@@ -30,7 +30,7 @@ Réalisé le 7 décembre 2026 sur le code de `web_printer_user/front` et sur le 
 | P0-2 accueil sans contenu, cannibalisation | **fait** — l'accueil est la page de contenu, l'atelier est sur `/atelier` |
 | P0-3 soft 404 et doublons d'URL | **fait** |
 | P0-4 trois noms d'hôte sans redirection | **fait** |
-| P1-5 Search Console et Bing | Google **fait** (top 3 sur « printable 3d ») ; Bing **à faire par toi** — index vide, voir plus bas |
+| P1-5 Search Console et Bing | Google : le site ressort dans les trois premiers sur « printable 3d », la propriété Search Console reste à confirmer ; Bing **à faire par toi** — index vide, voir plus bas |
 | P1-6 three.js sur toutes les pages | **fait** — fichier d'entrée : 633 ko → 114 ko |
 | P1-7 image de partage absente | **fait** |
 | P1-8 FAQ non balisée | **fait** — FAQPage sur l'accueil, depuis la même source que le texte |
