@@ -110,7 +110,11 @@ async function ouvrirCommande(id) {
   $('c-echeance').textContent = limite ? `${date(limite)} (${jours(limite)} j)` : '—';
   $('c-client').textContent = `${c.client.nom} · ${c.client.email}`;
   const a = c.livraison_adresse || {};
-  $('c-adresse').textContent = [c.livraison_nom, a.ligne1, a.ligne2, `${a.code_postal || ''} ${a.ville || ''}`.trim(), a.pays].filter(Boolean).join(', ');
+  // remise en main propre : l'adresse est restée dans la commande, mais il n'y a rien à poster. Dit ici,
+  // là où on lit l'adresse avant de faire le colis, et pas dans un coin de la page.
+  $('c-adresse').textContent = (c.main_propre ? 'REMISE EN MAIN PROPRE — ne rien expédier · ' : '')
+    + [c.livraison_nom, a.ligne1, a.ligne2, `${a.code_postal || ''} ${a.ville || ''}`.trim(), a.pays].filter(Boolean).join(', ');
+  $('c-adresse').classList.toggle('main-propre', !!c.main_propre);
   const rg = c.devis.reglages;
   // seul réglage du client ; le reste vient du profil Orca du serveur (ISO 2768-m)
   $('c-reglages').textContent = `Remplissage ${rg.remplissage_pct} %`;

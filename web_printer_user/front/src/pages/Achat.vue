@@ -9,6 +9,9 @@ import { api } from '../api.js';
 const route = useRoute();
 const ids = computed(() => String(route.params.id).split(',').filter(Boolean));          // UUID des devis
 const estimation = ref(null), adresses = ref([]), choisie = ref(null), erreur = ref(''), occupe = ref(false);
+// code de remise en main propre, donné par le vendeur à qui vient chercher ses pièces : il enlève la
+// livraison. C'est le serveur qui le vérifie et qui recalcule le montant — le navigateur ne décide rien.
+const code = ref(''), codeOccupe = ref(false);
 const nouvelle = ref({ nom_complet: '', ligne1: '', ligne2: '', code_postal: '', ville: '', telephone: '' });
 const ajout = ref(false);
 // acceptation des CGV : obligatoire avant de payer. Elle vaut aussi reconnaissance de l'absence de droit
@@ -34,7 +37,8 @@ const versionCgv = computed(() => {
 async function charger() {
   try {
     [estimation.value, adresses.value] = await Promise.all([
-      api('GET', `/commandes/estimation?devis=${ids.value.join(',')}`), api('GET', '/adresses')]);
+      api('GET', `/commandes/estimation?devis=${ids.value.join(',')}&code_main_propre=${encodeURIComponent(code.value)}`),
+      api('GET', '/adresses')]);
     choisie.value = adresses.value[0]?.id ?? null;
     ajout.value = !adresses.value.length;
   } catch (e) {
@@ -42,6 +46,21 @@ async function charger() {
   }
 }
 onMounted(charger);
+
+// le montant est recalculé par le serveur avec le code : le client voit la livraison tomber ici, et pas
+// sur la page de paiement
+async function appliquerCode() {
+  erreur.value = '';
+  codeOccupe.value = true;
+  try {
+    estimation.value = await api('GET',
+      `/commandes/estimation?devis=${ids.value.join(',')}&code_main_propre=${encodeURIComponent(code.value)}`);
+  } catch (e) {
+    erreur.value = e.message;
+  } finally {
+    codeOccupe.value = false;
+  }
+}
 
 async function ajouterAdresse() {
   erreur.value = '';
@@ -63,7 +82,8 @@ async function payer() {
   erreur.value = '';
   occupe.value = true;
   try {
-    const { url } = await api('POST', '/commandes', { devis_ids: ids.value, adresse_id: choisie.value, cgv: true });
+    const { url } = await api('POST', '/commandes', { devis_ids: ids.value, adresse_id: choisie.value,
+      cgv: true, code_main_propre: code.value });
     window.location.assign(url);          // page de paiement Stripe
   } catch (e) {
     erreur.value = e.message;
@@ -123,7 +143,17 @@ async function payer() {
 
       <section class="carte prix">
         <div><span>Matière ({{ gr(estimation.poids_g) }} g de PLA)</span><b>{{ euros(estimation.sous_total_cts) }}</b></div>
-        <div><span>{{ groupee ? 'Livraison (un seul colis)' : 'Livraison' }}</span><b>{{ euros(estimation.livraison_cts) }}</b></div>
+        <div v-if="estimation.main_propre"><span>Remise en main propre</span><b>offerte</b></div>
+        <div v-else><span>{{ groupee ? 'Livraison (un seul colis)' : 'Livraison' }}</span><b>{{ euros(estimation.livraison_cts) }}</b></div>
+        <form class="code-main-propre" @submit.prevent="appliquerCode">
+          <label :for="'code-main-propre'">Code de remise en main propre</label>
+          <div>
+            <input id="code-main-propre" v-model="code" type="text" autocomplete="off" placeholder="si on te l'a donné">
+            <button class="secondaire" type="submit" :disabled="codeOccupe || !code.trim()">Appliquer</button>
+          </div>
+          <small v-if="estimation.main_propre" class="discret">Tu viens chercher tes pièces : rien ne sera expédié.</small>
+          <small v-else-if="code.trim() && !codeOccupe" class="discret">Code inconnu : la livraison reste due.</small>
+        </form>
         <p v-if="estimation.economie_livraison_cts > 0" class="economie">
           Un seul colis pour tes {{ ids.length }} devis : {{ euros(estimation.economie_livraison_cts) }} de livraison en moins.</p>
         <div class="total"><span>Total</span><b>{{ euros(estimation.total_cts) }}</b></div>

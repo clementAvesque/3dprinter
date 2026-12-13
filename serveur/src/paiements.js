@@ -81,8 +81,10 @@ function creerPaiements(config, { fetch: fetchFn = globalThis.fetch } = {}) {
         line_items: [
           ...devis.map((d) => ({ quantity: 1, price_data: { currency: 'eur', unit_amount: d.prix_matiere_cts,
             product_data: { name: `Impression 3D · devis ${d.uuid.slice(0, 8).toUpperCase()}`, description: `${d.poids_g} g de PLA (poids calculé par OrcaSlicer)` } } })),
-          { quantity: 1, price_data: { currency: 'eur', unit_amount: commande.livraison_cts,
-            product_data: { name: devis.length > 1 ? `Livraison groupée (${devis.length} devis)` : 'Livraison' } } },
+          // remise en main propre : pas de ligne de livraison du tout. Stripe refuse une ligne a 0 et, meme
+          // s'il l'acceptait, « Livraison 0,00 € » sur le recu ferait croire a un colis en route.
+          ...(commande.livraison_cts > 0 ? [{ quantity: 1, price_data: { currency: 'eur', unit_amount: commande.livraison_cts,
+            product_data: { name: devis.length > 1 ? `Livraison groupée (${devis.length} devis)` : 'Livraison' } } }] : []),
         ],
         // adresses publiques (UUID) : le numéro interne de la commande ne sort pas du serveur
         success_url: `${urlSite}/merci?commande=${commande.uuid}`,

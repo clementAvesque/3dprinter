@@ -63,6 +63,11 @@ const DEFAUT = {
       { maxG: 250, cts: 500 }, { maxG: 500, cts: 650 }, { maxG: 1000, cts: 800 }, { maxG: 2000, cts: 1000 },
     ],
     livraisonParKgEnPlusCts: 200,     // au-delà de la dernière tranche, par kg entamé
+    // Code de remise en main propre : le client qui vient chercher ses pièces le saisit au moment de
+    // commander, et la livraison tombe à zéro. Vide = pas de remise en main propre possible, ce qui est le
+    // bon réglage par défaut : un code deviné ferait payer le port au vendeur.
+    // Jamais dans ce dépôt ni dans le panneau : il se pose à la main (fly secrets set CODE_MAIN_PROPRE=...).
+    codeMainPropre: '',
     validationJours: 10,              // sans validation : remboursement automatique
     envoiJours: 60,                   // après validation : limite d'envoi
     objectifEnvoiJours: 7,
@@ -123,6 +128,7 @@ function depuisEnv(c, env = process.env) {
   poser(c.stripe, 'secretWebhook', env.STRIPE_SECRET_WEBHOOK);
   poser(c.stripe, 'api', env.STRIPE_API);                        // tests : faux Stripe local
   poser(c.boutique, 'urlSite', env.URL_SITE);
+  poser(c.boutique, 'codeMainPropre', env.CODE_MAIN_PROPRE);   // secret : fly secrets, jamais dans fly.toml
   poser(c.boutique.courriel, 'mode', env.COURRIEL_MODE);
   poser(c.boutique.courriel, 'expediteur', env.COURRIEL_EXPEDITEUR);
   poser(c.boutique.courriel, 'cleApi', env.COURRIEL_CLE_API);     // secret : fly secrets, jamais dans fly.toml

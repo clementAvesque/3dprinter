@@ -380,3 +380,43 @@ test('Stripe répond une erreur : le client lit un refus, pas « le service ne r
   assert.equal(ok.statut, 201, JSON.stringify(ok.json));
   assert.match(ok.json.url, /^https:\/\/checkout\.stripe\.test\//);
 });
+
+test('remise en main propre : le bon code enlève la livraison, et rien n\'est expédié', async () => {
+  const client = await clientVerifie('main-propre@test.local');
+  const achat2 = await devisPret(client);
+  const d = (await client.req('GET', `/devis/${achat2.devisId}`)).json;
+  assert.ok(d.livraison_cts > 0, 'sans code, la livraison est bien facturée');
+
+  // pas de code posé sur ce serveur : personne ne peut en profiter, pas même avec une chaîne vide
+  conf.boutique.codeMainPropre = '';
+  const sansCode = await client.req('GET', `/commandes/estimation?devis=${achat2.devisId}&code_main_propre=`);
+  assert.equal(sansCode.json.main_propre, false);
+  assert.equal(sansCode.json.livraison_cts, d.livraison_cts);
+
+  conf.boutique.codeMainPropre = 'EN-MAIN-PROPRE';
+  const faux = await client.req('GET', `/commandes/estimation?devis=${achat2.devisId}&code_main_propre=EN-MAIN-PROPR`);
+  assert.equal(faux.json.main_propre, false, 'un code presque juste reste faux');
+  assert.equal(faux.json.livraison_cts, d.livraison_cts);
+
+  // le client voit la livraison tomber AVANT de payer, pas sur la page Stripe
+  const vu = await client.req('GET', `/commandes/estimation?devis=${achat2.devisId}&code_main_propre=+en-main-propre+`);
+  assert.equal(vu.json.main_propre, true, 'espaces et casse ignorés : le code est recopié à la main');
+  assert.equal(vu.json.livraison_cts, 0);
+  assert.equal(vu.json.total_cts, d.prix_matiere_cts);
+
+  stripe.appels.length = 0;
+  const r = await client.req('POST', '/commandes', { devis_id: achat2.devisId, adresse_id: achat2.adresseId,
+    cgv: true, code_main_propre: 'en-main-propre' });
+  assert.equal(r.statut, 201, JSON.stringify(r.json));
+  const c = commande(r.json.commande_id);
+  assert.equal(c.livraison_cts, 0);
+  assert.equal(c.total_cts, d.prix_matiere_cts, 'le client ne paie que la matière');
+  assert.equal(c.main_propre, 1, 'la commande dit qu\'il n\'y a rien à expédier');
+
+  // Stripe ne reçoit aucune ligne de livraison : il en refuserait une à 0, et « Livraison 0,00 € » sur le
+  // reçu laisserait croire à un colis en route
+  const appel = stripe.appels.find((a) => a.chemin === '/v1/checkout/sessions').params;
+  assert.equal(appel['line_items[0][price_data][unit_amount]'], String(d.prix_matiere_cts));
+  assert.equal(appel['line_items[1][price_data][unit_amount]'], undefined);
+  conf.boutique.codeMainPropre = '';
+});

@@ -300,6 +300,8 @@ function schemaBoutique(db) {
   ajouterColonne('devis_places', 'bascule_x_deg', 'REAL NOT NULL DEFAULT 0');
   ajouterColonne('devis_places', 'bascule_y_deg', 'REAL NOT NULL DEFAULT 0');
 
+  // remise en main propre : pas de livraison facturée, et surtout rien à expédier
+  ajouterColonne('commandes', 'main_propre', 'INTEGER NOT NULL DEFAULT 0');
   ajouterColonne('commandes', 'cgv_version', 'TEXT');
   ajouterColonne('commandes', 'cgv_acceptees_le', 'INTEGER');
 

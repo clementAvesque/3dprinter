@@ -463,6 +463,9 @@ dialog .objet-ligne input { width: 16px; height: 16px; accent-color: var(--ok); 
 @media (max-width: 720px) { .plaque-pieces { grid-template-columns: minmax(0, 1fr); } }
 
 /* agencement du plateau avant une régénération : pièces déplaçables et orientables (agencement.js) */
+/* commande a remettre en main propre : se lit avant de preparer le colis, pas apres */
+#c-adresse.main-propre { color: var(--warn); font-weight: 600; }
+
 dialog.agencement { width: min(1100px, calc(100vw - 32px)); }
 .agencement-aide { color: var(--muted); font-size: 13px; margin: 0; }
 /* le plateau prend la place qu'il peut : c'est la vue, pas les boutons, qu'on regarde */

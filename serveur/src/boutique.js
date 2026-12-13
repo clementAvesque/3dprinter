@@ -170,6 +170,7 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
     devis_id: admin ? c.devis_id : uuidDevis(c.devis_id),
     devis_ids: admin ? idsDevis(c.id) : idsDevis(c.id).map(uuidDevis), statut: c.statut, sous_total_cts: c.sous_total_cts,
     livraison_cts: c.livraison_cts, total_cts: c.total_cts, livraison_nom: c.livraison_nom,
+    main_propre: !!c.main_propre,                        // rien à expédier : le client vient chercher
     livraison_adresse: JSON.parse(c.livraison_adresse), cree_le: c.cree_le, paye_le: c.paye_le,
     envoi_limite_le: c.envoi_limite_le, expedie_le: c.expedie_le, numero_suivi: c.numero_suivi, rembourse_le: c.rembourse_le });
 
@@ -584,11 +585,24 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
     return { liste };
   }
 
-  // montant d'une commande : matière de chaque devis + UNE livraison calculée sur le poids total
-  function montant(liste) {
+  // Code de remise en main propre, compare sans fuir sa longueur ni s'arrêter au premier caractère faux.
+  // Vide dans la config = personne ne peut l'utiliser, pas même avec une chaîne vide.
+  function codeMainPropreValide(saisi) {
+    const attendu = B.codeMainPropre || '';
+    const donne = String(saisi ?? '').trim();
+    if (!attendu || !donne) return false;
+    const a = Buffer.from(attendu.toLowerCase());
+    const b = Buffer.from(donne.toLowerCase());
+    // longueurs différentes : on compare quand même quelque chose de la bonne taille, puis on refuse
+    return crypto.timingSafeEqual(a, a.length === b.length ? b : a) && a.length === b.length;
+  }
+
+  // montant d'une commande : matière de chaque devis + UNE livraison calculée sur le poids total.
+  // En main propre il n'y a pas de colis, donc pas de livraison à facturer.
+  function montant(liste, mainPropre = false) {
     const poids = liste.reduce((t, d) => t + d.poids_g, 0);
     const sousTotal = liste.reduce((t, d) => t + d.prix_matiere_cts, 0);
-    const livraison = prixLivraison(B, poids);
+    const livraison = mainPropre ? 0 : prixLivraison(B, poids);
     const separees = liste.reduce((t, d) => t + d.livraison_cts, 0);
     return { poids_g: Math.round(poids * 100) / 100, sous_total_cts: sousTotal, livraison_cts: livraison, total_cts: sousTotal + livraison,
       economie_livraison_cts: Math.max(0, separees - livraison) };
@@ -606,13 +620,18 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
   rc.get('/commandes/estimation', connecte, (req, res) => {
     const r = devisCommandables(req.client.id, idsDemandes(req.query.devis));
     if (!r.liste) return res.status(r.statut).json(r.json);
-    res.json({ ...montant(r.liste), devis: r.liste.map(devisComplet), cgv_version: B.cgvVersion });
+    // le code est vérifié ici aussi : le client voit la livraison tomber à zéro avant de payer, au lieu de
+    // le découvrir sur la page Stripe. Un code faux n'est pas une erreur, c'est juste un prix inchangé.
+    const mainPropre = codeMainPropreValide(req.query.code_main_propre);
+    res.json({ ...montant(r.liste, mainPropre), main_propre: mainPropre, devis: r.liste.map(devisComplet),
+      cgv_version: B.cgvVersion });
   });
 
   // commander un ou plusieurs devis découpés : le montant vient des devis (calculés par le serveur), jamais du
   // navigateur. Retourne l'adresse de la page de paiement Stripe.
   rc.post('/commandes', verifie, asynchrone(async (req, res) => {
-    const { devis_id: unSeul, devis_ids: plusieurs, adresse_id: adresseId, cgv, ...reste } = req.body || {};
+    const { devis_id: unSeul, devis_ids: plusieurs, adresse_id: adresseId, cgv,
+      code_main_propre: codeMainPropre, ...reste } = req.body || {};
     if (Object.keys(reste).length) return res.status(400).json({ erreur: 'champ_inconnu' });
     // la case est cochée dans la page de paiement : sans elle, pas de commande (et donc pas de session Stripe)
     if (cgv !== true) return res.status(400).json({ erreur: 'cgv_non_acceptees' });
@@ -631,7 +650,9 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
       supprimerCommandeNonPayee(c.id);
     }
 
-    const m = montant(r.liste);
+    // le code voyage avec la commande, jamais en clair dans la base : seul le fait qu'il était bon y reste
+    const mainPropre = codeMainPropreValide(codeMainPropre);
+    const m = montant(r.liste, mainPropre);
     const adresse = JSON.stringify({ ligne1: a.ligne1, ligne2: a.ligne2, code_postal: a.code_postal, ville: a.ville,
       pays: a.pays, telephone: a.telephone });
     const now = Date.now();
@@ -639,9 +660,9 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
     db.exec('BEGIN');
     try {
       id = Number(db.prepare(`INSERT INTO commandes (client_id, devis_id, livraison_nom, livraison_adresse, sous_total_cts,
-        livraison_cts, total_cts, cree_le, cgv_version, cgv_acceptees_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(req.client.id, r.liste[0].id, a.nom_complet, adresse, m.sous_total_cts, m.livraison_cts, m.total_cts, now,
-          B.cgvVersion, now).lastInsertRowid);
+        livraison_cts, total_cts, main_propre, cree_le, cgv_version, cgv_acceptees_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(req.client.id, r.liste[0].id, a.nom_complet, adresse, m.sous_total_cts, m.livraison_cts, m.total_cts,
+          mainPropre ? 1 : 0, now, B.cgvVersion, now).lastInsertRowid);
       const lier = db.prepare('INSERT OR IGNORE INTO commande_devis (commande_id, devis_id) VALUES (?, ?)');
       for (const d of r.liste) lier.run(id, d.id);
       db.exec('COMMIT');
