@@ -19,6 +19,7 @@ const zlib = require('node:zlib');
 const { pipeline } = require('node:stream/promises');
 const express = require('express');
 const { asynchrone } = require('./auth');
+const { orienterStl, empreinteStl, MARGE_PLATEAU_MM } = require('./stl');
 
 const A_FAIRE = 'a_faire';
 const IMPRIMEES = 'imprimees';
@@ -433,7 +434,10 @@ function creerPlaques({ config, db, hub, journal, quandImprimee = async () => {}
   // redecouper : ne pas reprendre le gcode d'origine même quand le contenu est identique. C'est tout
   // l'intérêt d'une régénération demandée à la main — on veut justement le profil du serveur tel qu'il est
   // aujourd'hui, et le rangement du plateau qu'Orca en tire.
-  function creerReprise(l, choisies, { marquerRatees = true, motif = 'reprise', redecouper = false } = {}) {
+  // agencement : plateau rangé à la main dans le panneau admin, une place par exemplaire
+  //   (Map(pièce d'origine -> [{ x, y, rot }, ...])). Enregistré sur le devis interne, Orca ne range alors
+  //   plus rien (voir orca.js et orca-noyau.js). Sans lui, Orca range comme d'habitude.
+  function creerReprise(l, choisies, { marquerRatees = true, motif = 'reprise', redecouper = false, agencement = null } = {}) {
     const source = db.prepare('SELECT * FROM devis WHERE id = ?').get(devisDecoupe(l));
     const lp = db.prepare('SELECT * FROM lot_pieces WHERE lot_id = ? LIMIT 1').get(l.id);
     const now = Date.now();
@@ -450,7 +454,7 @@ function creerPlaques({ config, db, hub, journal, quandImprimee = async () => {}
     db.exec('BEGIN');
     try {
       // --- plaque entière : copie du gcode, prête tout de suite
-      if (memeContenu && gcodeIntact && !redecouper) {
+      if (memeContenu && gcodeIntact && !redecouper && !agencement) {
         const id = Number(db.prepare(`INSERT INTO lots (imprimante_id, proprete_mm, statut, gcode_chemin, duree_s, cree_le,
           reprise_de, devis_reprise_id) VALUES (?, ?, 'a_envoyer', ?, ?, ?, ?, ?)`)
           .run(l.imprimante_id, l.proprete_mm, source.gcode_chemin, source.duree_s, now, l.id, l.devis_reprise_id).lastInsertRowid);
@@ -471,11 +475,18 @@ function creerPlaques({ config, db, hub, journal, quandImprimee = async () => {}
         .run(source.client_id, source.imprimante_id, source.remplissage_pct, source.couches_surface, source.proprete_mm, now).lastInsertRowid);
       const id = Number(db.prepare(`INSERT INTO lots (imprimante_id, proprete_mm, statut, cree_le, reprise_de, devis_reprise_id)
         VALUES (?, ?, 'a_envoyer', ?, ?, ?)`).run(l.imprimante_id, l.proprete_mm, now, l.id, devisId).lastInsertRowid);
+      const places = db.prepare(`INSERT INTO devis_places (devis_id, piece_id, exemplaire, pos_x_mm, pos_y_mm, rotation_deg)
+        VALUES (?, ?, ?, ?, ?, ?)`);
       for (const [pieceId, n] of choisies) {
         const p = db.prepare('SELECT * FROM devis_pieces WHERE id = ?').get(pieceId);
         // l'orientation choisie par le client suit la pièce : sans elle, une pièce basculée repartirait à plat
-        db.prepare(`INSERT INTO devis_pieces (devis_id, fichier_id, quantite, echelle, rotation_deg, bascule_deg, origine_id)
-          VALUES (?, ?, ?, ?, ?, ?, ?)`).run(devisId, p.fichier_id, n, p.echelle, p.rotation_deg ?? 0, p.bascule_deg ?? 0, pieceId);
+        const nouvelle = Number(db.prepare(`INSERT INTO devis_pieces (devis_id, fichier_id, quantite, echelle, rotation_deg, bascule_deg, origine_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?)`).run(devisId, p.fichier_id, n, p.echelle, p.rotation_deg ?? 0, p.bascule_deg ?? 0, pieceId).lastInsertRowid);
+        // agencement choisi à la main : les places suivent la nouvelle pièce du devis interne, exemplaire
+        // par exemplaire, dans l'ordre où l'admin les a posées
+        for (const [k, pl] of (agencement?.get(pieceId) || []).entries()) {
+          places.run(devisId, nouvelle, k + 1, pl.x, pl.y, pl.rot);
+        }
         db.prepare('INSERT INTO lot_pieces (lot_id, devis_piece_id, quantite, remplissage_pct, couches_surface) VALUES (?, ?, ?, ?, ?)')
           .run(id, pieceId, n, lp?.remplissage_pct ?? source.remplissage_pct, lp?.couches_surface ?? source.couches_surface);
         if (marquerRatees) db.prepare('UPDATE lot_pieces SET ratees = ? WHERE lot_id = ? AND devis_piece_id = ?').run(n, l.id, pieceId);
@@ -542,26 +553,121 @@ function creerPlaques({ config, db, hub, journal, quandImprimee = async () => {}
     return { ...vue(q.plaque.get(l.id)), range, reprise: reprise ? numero(reprise) : null };
   }
 
+  // ---------------------------------------------------------- agencement du plateau, rangé à la main
+
+  // Contenu à régénérer : ce que regenerer() reprendra, pièce d'origine par pièce d'origine, lu dans
+  // lot_pieces (pas dans le gcode : ça marche aussi pendant une découpe).
+  function contenuARegenerer(l) {
+    const quantites = new Map();
+    for (const lp of db.prepare('SELECT devis_piece_id, quantite FROM lot_pieces WHERE lot_id = ?').all(l.id)) {
+      quantites.set(lp.devis_piece_id, (quantites.get(lp.devis_piece_id) || 0) + lp.quantite);
+    }
+    if (!quantites.size) throw new ErreurPlaque(409, 'aucune_piece', 'plaque sans pièce : rien à redécouper');
+    return quantites;
+  }
+
+  const plateauDe = (l) => {
+    const imp = db.prepare('SELECT plateau_x_mm, plateau_y_mm FROM imprimantes WHERE id = ?').get(l.imprimante_id);
+    return [imp?.plateau_x_mm ?? 250, imp?.plateau_y_mm ?? 250];
+  };
+
+  // Plateau à ranger à la main avant une régénération : de quoi le dessiner et poser les pièces dessus.
+  //
+  // Pour chaque pièce, l'empreinte RÉELLE de son maillage une fois mis à l'échelle et orienté comme la
+  // découpe le fera (src/stl.js, orienterStl puis empreinteStl) : le panneau admin dessine exactement la
+  // pièce qui sera découpée, et le centre de cette empreinte est le point que le projet 3MF viendra poser
+  // sur la position choisie.
+  //
+  // Les places de départ sont les positions ACTUELLES, relues dans le gcode de la plaque (objets()), avec
+  // une rotation à plat de zéro : le maillage part dans l'orientation de son fichier, qu'Orca n'a plus le
+  // droit de changer. Une pièce qu'Orca avait tournée pour remplir le plateau apparaît donc droite à sa
+  // place actuelle, et c'est au panneau de signaler qu'elle empiète alors sur sa voisine. Sans définitions
+  // d'objets dans le gcode (ancien gcode, ou découpe pas encore faite), aucune place : c'est au panneau de
+  // ranger le plateau une première fois.
+  async function agencement(id) {
+    const l = exiger(id);
+    if (l.statut === 'annulee') throw new ErreurPlaque(409, 'statut_incompatible', 'plaque annulée');
+    const quantites = contenuARegenerer(l);
+    const devisId = devisDecoupe(l);
+    const pieces = [];
+    for (const [origine, quantite] of quantites) {
+      const p = db.prepare(`SELECT p.id, p.echelle, p.rotation_deg, p.bascule_deg, f.chemin, f.nom_origine
+        FROM devis_pieces p JOIN fichiers_stl f ON f.id = p.fichier_id
+        WHERE p.devis_id = ? AND coalesce(p.origine_id, p.id) = ?`).get(devisId ?? -1, origine);
+      if (!p) throw new ErreurPlaque(409, 'piece_introuvable', 'une pièce de la plaque n\'est plus dans son devis');
+      if (!p.chemin) throw new ErreurPlaque(410, 'fichier_supprime', `le STL de ${p.nom_origine} a été effacé`);
+      const stl = orienterStl(zlib.gunzipSync(fs.readFileSync(path.join(config.donnees, p.chemin))), p);
+      const e = empreinteStl(stl);
+      pieces.push({ piece_id: origine, nom: p.nom_origine, quantite,
+        contour: e.contour, dims_mm: e.dims.map((v) => Math.round(v * 10) / 10) });
+    }
+    const places = (await objets(l.id)).objets
+      .filter((o) => o.centre && quantites.has(o.piece_id) && o.exemplaire <= quantites.get(o.piece_id))
+      .map((o) => ({ piece_id: o.piece_id, exemplaire: o.exemplaire, x: o.centre[0], y: o.centre[1], rot: 0 }));
+    // un exemplaire sans place ne se devine pas : plutôt que montrer un plateau à moitié rempli, on laisse
+    // le panneau ranger le tout
+    const complet = places.length === [...quantites.values()].reduce((a, b) => a + b, 0);
+    return { numero: numero(l.id), plateau_mm: plateauDe(l), marge_mm: MARGE_PLATEAU_MM, pieces,
+      places: complet ? places : [], source: complet ? 'gcode' : 'aucune' };
+  }
+
+  // Agencement reçu du panneau admin -> Map(pièce d'origine -> [{ x, y, rot }] dans l'ordre des exemplaires).
+  // Refusé s'il ne couvre pas exactement le contenu de la plaque : un exemplaire oublié ne serait pas
+  // découpé du tout, et un exemplaire en trop sortirait de nulle part.
+  // Le chevauchement et le débordement sont vérifiés par le panneau, qui seul connaît les empreintes ; ici
+  // on borne quand même chaque centre au plateau, et Orca refuse de lui-même une pièce qui déborde.
+  function verifierAgencement(liste, quantites, plateau) {
+    if (!Array.isArray(liste) || liste.length > 2000) throw new ErreurPlaque(400, 'agencement_invalide');
+    const entier = (v) => Number.isInteger(v);
+    const reel = (v) => typeof v === 'number' && Number.isFinite(v);
+    const places = new Map();
+    for (const e of liste) {
+      if (!e || typeof e !== 'object' || !entier(e.piece_id) || !entier(e.exemplaire)
+        || !reel(e.x) || !reel(e.y) || !reel(e.rot)) throw new ErreurPlaque(400, 'agencement_invalide');
+      const quantite = quantites.get(e.piece_id);
+      if (!quantite || e.exemplaire < 1 || e.exemplaire > quantite) {
+        throw new ErreurPlaque(400, 'agencement_invalide', `exemplaire ${e.exemplaire} inconnu pour la pièce ${e.piece_id}`);
+      }
+      if (e.x < 0 || e.x > plateau[0] || e.y < 0 || e.y > plateau[1]) {
+        throw new ErreurPlaque(400, 'hors_plateau', 'une pièce est posée hors du plateau');
+      }
+      if (!places.has(e.piece_id)) places.set(e.piece_id, new Map());
+      if (places.get(e.piece_id).has(e.exemplaire)) throw new ErreurPlaque(400, 'agencement_invalide', 'deux places pour le même exemplaire');
+      places.get(e.piece_id).set(e.exemplaire, { x: e.x, y: e.y, rot: ((e.rot % 360) + 360) % 360 });
+    }
+    const agencement = new Map();
+    for (const [pieceId, quantite] of quantites) {
+      const par = places.get(pieceId);
+      if (par?.size !== quantite) {
+        throw new ErreurPlaque(400, 'agencement_incomplet', `la pièce ${pieceId} a ${par?.size ?? 0} place(s) pour ${quantite} exemplaire(s)`);
+      }
+      agencement.set(pieceId, Array.from({ length: quantite }, (_, k) => par.get(k + 1)));
+    }
+    return agencement;
+  }
+
   // régénérer la plaque entière en la faisant REDÉCOUPER par Orca avec les réglages du serveur tels
   // qu'ils sont maintenant : profil, hauteur de couche, tolérances. Sans ça, une plaque entière redemandée
   // reprend simplement le gcode déjà découpé (voir creerReprise) — le bon réflexe quand rien n'a changé,
   // inutile quand on a justement changé le profil ou qu'on veut un autre rangement du plateau.
   //
+  // liste (facultatif) : le plateau rangé à la main dans le panneau admin, une place par exemplaire
+  // (voir agencement()). Orca ne range alors plus rien : le plateau découpé est celui qui a été montré.
+  // Sans elle, Orca range le plateau comme avant — c'est le retour à l'agencement automatique.
+  //
   // Le remplissage et les couches de surface ne bougent pas : ce sont les choix du client, et il les a payés.
   // Le contenu est lu dans lot_pieces, pas dans le gcode : ça marche aussi pendant une découpe.
   // La plaque d'origine ne bouge pas et n'est pas marquée ratée : c'est une plaque de plus.
-  async function regenerer(id) {
+  async function regenerer(id, liste) {
     const l = exiger(id);
     if (l.statut === 'annulee') throw new ErreurPlaque(409, 'statut_incompatible', 'plaque annulée');
-    const choisies = new Map();
-    for (const lp of db.prepare('SELECT devis_piece_id, quantite FROM lot_pieces WHERE lot_id = ?').all(l.id)) {
-      choisies.set(lp.devis_piece_id, (choisies.get(lp.devis_piece_id) || 0) + lp.quantite);
-    }
-    if (!choisies.size) throw new ErreurPlaque(409, 'aucune_piece', 'plaque sans pièce : rien à redécouper');
-    const nouvelle = creerReprise(l, choisies, { marquerRatees: false, motif: 'régénération', redecouper: true });
+    const choisies = contenuARegenerer(l);
+    const agence = liste == null ? null : verifierAgencement(liste, choisies, plateauDe(l));
+    const nouvelle = creerReprise(l, choisies, { marquerRatees: false, motif: agence ? 'régénération, plateau rangé à la main' : 'régénération',
+      redecouper: true, agencement: agence });
     setImmediate(() => travail().catch(() => {}));
     return { ...vue(q.plaque.get(l.id)), reprise: numero(nouvelle),
-      pieces: [...choisies.values()].reduce((a, b) => a + b, 0) };
+      pieces: [...choisies.values()].reduce((a, b) => a + b, 0), agencement: !!agence };
   }
 
   // classer une plaque sans l'imprimer : l'admin la considère comme réglée. Les essais d'avant le paiement
@@ -678,8 +784,11 @@ function creerPlaques({ config, db, hub, journal, quandImprimee = async () => {}
   routes.post('/:id/valider', repondre((req) => valider(req.params.id, req.user.id, req.body?.bonnes)));
   // plaque réglée sans impression (voir classer())
   routes.post('/:id/classer', repondre((req) => classer(req.params.id, req.user.id)));
-  // même plateau, redécoupé avec les réglages actuels du serveur (voir regenerer())
-  routes.post('/:id/regenerer', repondre((req) => regenerer(req.params.id)));
+  // plateau à ranger à la main avant une régénération (voir agencement())
+  routes.get('/:id/agencement', repondre((req) => agencement(req.params.id)));
+  // même plateau, redécoupé avec les réglages actuels du serveur (voir regenerer()). Avec « agencement »,
+  // le plateau rangé à la main dans le panneau ; sans, Orca range comme d'habitude.
+  routes.post('/:id/regenerer', repondre((req) => regenerer(req.params.id, req.body?.agencement)));
   // pièces cochées dans l'onglet Plaques : une nouvelle plaque avec ces seuls exemplaires
   routes.post('/:id/refaire', repondre((req) => refaire(req.params.id, req.body?.objets)));
   routes.post('/:id/ratee', repondre((req) => rater(req.params.id)));
@@ -698,7 +807,7 @@ function creerPlaques({ config, db, hub, journal, quandImprimee = async () => {}
   }));
 
   return {
-    routes, creerPourCommande, annulerPourCommande, contenu, numero, valider, classer, regenerer, refaire,
+    routes, creerPourCommande, annulerPourCommande, contenu, numero, valider, classer, regenerer, agencement, refaire,
     rater, lancer, travail, surEtat, objets,
     rattacherReprises, stlDePiece,
     // plaques d'une commande (fiche admin, bon de colis)

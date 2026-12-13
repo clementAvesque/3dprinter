@@ -279,6 +279,22 @@ function schemaBoutique(db) {
   // rotation_deg qui ne tourne la piece qu'a plat. Les deux sont appliques au maillage a la decoupe.
   ajouterColonne('devis_pieces', 'bascule_deg', 'REAL NOT NULL DEFAULT 0');
 
+  // Agencement imposé à la main (panneau admin, « Régénérer ») : une place par exemplaire posé sur le
+  // plateau, en coordonnées du plateau (millimètres, origine au coin avant gauche) et en degrés pour la
+  // rotation à plat. Présente seulement pour les devis internes de reprise dont l'admin a rangé le plateau
+  // lui-même ; sans elle, Orca range comme d'habitude (voir src/orca.js et src/plaques.js).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS devis_places (
+      devis_id      INTEGER NOT NULL REFERENCES devis(id) ON DELETE CASCADE,
+      piece_id      INTEGER NOT NULL REFERENCES devis_pieces(id) ON DELETE CASCADE,
+      exemplaire    INTEGER NOT NULL,                          -- 1..quantite de la pièce
+      pos_x_mm      REAL NOT NULL,
+      pos_y_mm      REAL NOT NULL,
+      rotation_deg  REAL NOT NULL DEFAULT 0,
+      PRIMARY KEY (piece_id, exemplaire)
+    );
+    CREATE INDEX IF NOT EXISTS devis_places_devis ON devis_places(devis_id);`);
+
   ajouterColonne('commandes', 'cgv_version', 'TEXT');
   ajouterColonne('commandes', 'cgv_acceptees_le', 'INTEGER');
 

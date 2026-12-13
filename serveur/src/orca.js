@@ -15,7 +15,7 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const { pipeline } = require('node:stream/promises');
 const { lireGcode } = require('./trajets');
-const { echelonnerStl, tournerStl } = require('./stl');
+const { orienterStl } = require('./stl');
 // Le noyau fait la découpe elle-même, sans base ni volume : il tourne ici, ou sur une machine de découpe
 // allumée à la demande (orca-noyau.js).
 const { creerNoyau, ErreurDecoupe, contourPour } = require('./orca-noyau');
@@ -44,8 +44,10 @@ function creerDecoupeur({ config, db, calculerPrix, quandEchec }) {
         (SELECT sum(f.triangles * p.quantite) FROM devis_pieces p JOIN fichiers_stl f ON f.id = p.fichier_id WHERE p.devis_id = d.id) triangles
       FROM devis d WHERE d.statut = 'pret' AND d.decoupe_debut_le IS NOT NULL ORDER BY d.decoupe_le DESC LIMIT 20`),
     devant: db.prepare("SELECT id, statut, decoupe_debut_le FROM devis WHERE statut = 'decoupe' OR (statut = 'attente' AND id < ?)"),
-    pieces: db.prepare(`SELECT p.quantite, p.echelle, p.rotation_deg, p.bascule_deg, f.chemin, f.nom_origine
+    pieces: db.prepare(`SELECT p.id, p.quantite, p.echelle, p.rotation_deg, p.bascule_deg, f.chemin, f.nom_origine
       FROM devis_pieces p JOIN fichiers_stl f ON f.id = p.fichier_id WHERE p.devis_id = ? ORDER BY p.id`),
+    // agencement imposé à la main (voir plaques.js) : une place par exemplaire, dans l'ordre des exemplaires
+    places: db.prepare('SELECT piece_id, exemplaire, pos_x_mm, pos_y_mm, rotation_deg FROM devis_places WHERE devis_id = ? ORDER BY piece_id, exemplaire'),
     imprimante: db.prepare('SELECT * FROM imprimantes WHERE id = ?'),
     pret: db.prepare(`UPDATE devis SET statut = 'pret', erreur = NULL, gcode_chemin = ?, poids_g = ?, duree_s = ?, nb_couches = ?,
       prix_matiere_cts = ?, livraison_cts = ?, decoupe_le = ? WHERE id = ?`),
@@ -102,19 +104,26 @@ function creerDecoupeur({ config, db, calculerPrix, quandEchec }) {
     try {
       // STL stockés compressés -> pièces EN MÉMOIRE, déjà mises à l'échelle. Le noyau ne lit pas le volume :
       // c'est ce qui permet de le faire tourner sur une machine de découpe à la demande, qui n'y a pas accès.
+      // agencement choisi par l'admin : les pièces sont posées là où il les a mises, et Orca ne range plus
+      // le plateau (--arrange 0, voir orca-noyau.js). Sans agencement, rien ne change.
+      const places = new Map();
+      for (const pl of q.places.all(devis.id)) {
+        if (!places.has(pl.piece_id)) places.set(pl.piece_id, []);
+        places.get(pl.piece_id).push({ x: pl.pos_x_mm, y: pl.pos_y_mm, rot: pl.rotation_deg });
+      }
+
       const pieces = [];
       for (const [i, p] of q.pieces.all(devis.id).entries()) {
         if (!p.chemin) throw new ErreurDecoupe(`Le fichier ${p.nom_origine} n'est plus disponible : dépose-le à nouveau.`);
-        let stl = zlib.gunzipSync(fs.readFileSync(path.join(config.donnees, p.chemin)));
-        // multiplicateur de taille choisi par le client : la pièce est mise à l'échelle avant Orca
-        if (p.echelle !== 1) stl = echelonnerStl(stl, p.echelle);
-        // orientation choisie dans l'atelier, appliquée au maillage puisque l'auto-orientation d'Orca est
-        // coupée (orca-noyau.js). La bascule est celle qui compte : elle choisit la face posée, donc la
-        // hauteur et les supports. La rotation à plat ne change pas la pièce imprimée (mêmes sections, donc
-        // mêmes couches) et le rangement d'Orca la retourne de toute façon pour remplir le plateau : mesuré
-        // le 06/12, bascule 90 et bascule 90 + rotation 90 rendent le même gcode (200 couches, 11,77 g).
-        if (p.rotation_deg || p.bascule_deg) stl = tournerStl(stl, p.rotation_deg || 0, p.bascule_deg || 0);
-        pieces.push({ nom: `piece-${i + 1}.stl`, stl, quantite: p.quantite });
+        // Multiplicateur de taille et orientation choisis dans l'atelier, appliqués au maillage puisque
+        // l'auto-orientation d'Orca est coupée (orca-noyau.js). La bascule est celle qui compte : elle
+        // choisit la face posée, donc la hauteur et les supports. La rotation à plat ne change pas la pièce
+        // imprimée (mêmes sections, donc mêmes couches) ; elle ne décidait de rien de plus tant qu'Orca
+        // retournait les pièces pour remplir le plateau — mesuré le 06/12, bascule 90 et bascule 90 +
+        // rotation 90 rendent le même gcode (200 couches, 11,77 g) —, mais elle compte désormais quand
+        // l'admin range le plateau lui-même : c'est ce qu'il voit, et Orca ne touche plus à rien.
+        const stl = orienterStl(zlib.gunzipSync(fs.readFileSync(path.join(config.donnees, p.chemin))), p);
+        pieces.push({ nom: `piece-${i + 1}.stl`, stl, quantite: p.quantite, places: places.get(p.id) || null });
       }
 
       // profils du devis : seul le remplissage, borné à la création du devis, change. Hauteur de couche, parois et

@@ -71,26 +71,33 @@ function creerNoyau({ commande, delaiMs }) {
   // Un STL arrive orienté par celui qui l'a exporté : on lui fait confiance. Contrepartie assumée : une
   // pièce exportée de travers s'imprimera de travers, avec les supports que ça demande.
   //
-  // Si le projet 3MF échoue, on revient aux STL bruts et au contour automatique d'Orca.
-  async function preparerPlateau(fichiers, dossier) {
+  // Si le projet 3MF échoue, on revient aux STL bruts et au contour automatique d Orca — sauf quand un
+  // agencement est imposé : les STL bruts laisseraient Orca ranger le plateau à sa façon, c'est-à-dire
+  // exactement ce que l'agencement voulait éviter. Mieux vaut échouer que rendre un plateau rangé
+  // autrement que ce qui a été montré à l'admin.
+  async function preparerPlateau(fichiers, dossier, impose) {
     const brut = fichiers.flatMap((p) => Array(p.quantite).fill(p.f));
     try {
       const objets = fichiers.map((p) => {
         const stl = fs.readFileSync(p.f);
         const [x, y] = analyserStl(stl).dims;
-        return { nom: p.nom, stl, quantite: p.quantite, reglages: { brim_type: contourPour(x, y) } };
+        return { nom: p.nom, stl, quantite: p.quantite, places: p.places || null,
+          reglages: { brim_type: contourPour(x, y) } };
       });
       const projet = path.join(dossier, 'plateau.3mf');
       await fsp.writeFile(projet, creer3mf(objets));
       return [projet];
     } catch (e) {
+      if (impose) throw new Error(`projet 3MF impossible (${e.message}) : l'agencement choisi ne peut pas être imposé`);
       console.warn(`[orca] projet 3MF impossible (${e.message}) : contour automatique d Orca`);
       return brut;
     }
   }
 
   /**
-   * pieces  : [{ nom, stl: Buffer, quantite }] — STL déjà mis à l'échelle par l'appelant
+   * pieces  : [{ nom, stl: Buffer, quantite, places }] — STL déjà mis à l'échelle par l'appelant.
+   *           places (facultatif) : une place { x, y, rot } par exemplaire, pour imposer l'agencement du
+   *           plateau au lieu de laisser Orca le ranger (voir troismf.js et plaques.js, « agencement »)
    * profils : { machine, process, filament } — objets JSON déjà ajustés (remplissage du devis, etc.)
    * dossier : dossier de travail, créé et nettoyé par l'appelant
    * -> { gcode: <chemin du gcode produit dans dossier>, sortie: <4 derniers Ko de la sortie d'Orca> }
@@ -103,8 +110,11 @@ function creerNoyau({ commande, delaiMs }) {
     const fichiers = pieces.map((p, i) => {
       const f = path.join(dossier, `piece-${i + 1}.stl`);
       fs.writeFileSync(f, p.stl);
-      return { f, nom: p.nom || path.basename(f), quantite: p.quantite };
+      return { f, nom: p.nom || path.basename(f), quantite: p.quantite, places: p.places || null };
     });
+    // agencement imposé (l'admin a posé les pièces à la main) : Orca ne range plus rien, il découpe le
+    // plateau tel qu'il le reçoit. C'est aussi ce qui l'empêche de tourner les pièces à plat au passage.
+    const impose = fichiers.some((p) => p.places?.length);
 
     const ecrire = (nom, d) => { const f = path.join(dossier, `${nom}.json`); fs.writeFileSync(f, JSON.stringify(d)); return f; };
     const fm = ecrire('machine', profils.machine);
@@ -113,8 +123,8 @@ function creerNoyau({ commande, delaiMs }) {
 
     const sortie = path.join(dossier, 'sortie');
     const reglages = ['--load-settings', `${fm};${fp}`, '--load-filaments', ff];
-    const r = await lancerOrca(['--arrange', '1', '--slice', '0', ...reglages, '--outputdir', sortie,
-      ...await preparerPlateau(fichiers, dossier)], dossier);
+    const r = await lancerOrca(['--arrange', impose ? '0' : '1', '--slice', '0', ...reglages, '--outputdir', sortie,
+      ...await preparerPlateau(fichiers, dossier, impose)], dossier);
     const gcodes = (await fsp.readdir(sortie)).filter((n) => n.toLowerCase().endsWith('.gcode'));
 
     if (r.tropLong) throw new ErreurDecoupe('La découpe a pris trop de temps. Essaie avec moins de pièces.');

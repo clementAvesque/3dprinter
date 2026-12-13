@@ -182,6 +182,98 @@ function tournerStl(buf, deg, bascule = 0) {
   return sortie;
 }
 
+// Pièce telle que la découpe la recevra : STL mis à l'échelle choisie par le client, puis orienté
+// (bascule autour de X d'abord — c'est elle qui choisit la face posée —, rotation à plat ensuite).
+// Une seule fonction pour la découpe (src/orca.js) et pour l'empreinte montrée au panneau admin
+// (src/plaques.js) : les deux doivent voir exactement la même pièce, sinon l'admin rangerait un plateau
+// qui n'est pas celui qu'on découpe.
+function orienterStl(buf, { echelle = 1, rotation_deg: rotation = 0, bascule_deg: bascule = 0 } = {}) {
+  let stl = buf;
+  if (echelle !== 1) stl = echelonnerStl(stl, echelle);
+  if (rotation || bascule) stl = tournerStl(stl, rotation || 0, bascule || 0);
+  return stl;
+}
+
+// Empreinte au sol d'une pièce, vue de dessus : l'enveloppe CONVEXE de ses sommets projetés sur le
+// plateau, en coordonnées relatives au centre de sa boîte englobante (x, y). C'est ce que le panneau
+// admin dessine pour laisser poser les pièces à la main, et c'est aussi ce centre-là que le projet 3MF
+// vient mettre sur la position choisie (src/troismf.js, matrice()) : les deux doivent parler du même point.
+//
+// Convexe et non la silhouette exacte : c'est aussi ce qu'Orca prend pour ranger un plateau, et deux
+// enveloppes convexes se testent avec un seul axe séparateur — un chevauchement se calcule alors à chaque
+// mouvement de souris sans y penser. Une pièce en L occupe donc un peu plus de place qu'en vrai : on
+// préfère une marge de trop à deux pièces qui se touchent.
+//
+// Les sommets sont d'abord ramenés sur des colonnes de PAS mm dont on ne garde que les y extrêmes : un
+// maillage de trois millions de triangles descend à deux points par colonne avant le calcul de l'enveloppe,
+// qui ne voit plus que quelques milliers de points.
+const PAS_EMPREINTE_MM = 0.5;
+const POINTS_EMPREINTE_MAX = 64;
+
+function empreinteStl(buf) {
+  const { n, sommet } = lire(buf);
+  const colonnes = new Map();          // colonne -> [y min, y max]
+  let xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity;
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < 3; k++) {
+      const [x, y] = sommet(i, k);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) throw new StlInvalide('coordonnée invalide');
+      if (x < xmin) xmin = x;
+      if (x > xmax) xmax = x;
+      if (y < ymin) ymin = y;
+      if (y > ymax) ymax = y;
+      const c = Math.round(x / PAS_EMPREINTE_MM);
+      const e = colonnes.get(c);
+      if (!e) colonnes.set(c, [x, y, x, y]);
+      else {
+        if (y < e[1]) { e[0] = x; e[1] = y; }
+        if (y > e[3]) { e[2] = x; e[3] = y; }
+      }
+    }
+  }
+  const centre = [(xmin + xmax) / 2, (ymin + ymax) / 2];
+  const points = [];
+  for (const [, e] of colonnes) points.push([e[0] - centre[0], e[1] - centre[1]], [e[2] - centre[0], e[3] - centre[1]]);
+  return { contour: simplifier(enveloppe(points)), dims: [xmax - xmin, ymax - ymin], centre };
+}
+
+// enveloppe convexe (chaîne monotone d'Andrew), dans le sens trigonométrique
+function enveloppe(points) {
+  const p = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const croix = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const bas = [], haut = [];
+  for (const q of p) {
+    while (bas.length > 1 && croix(bas[bas.length - 2], bas[bas.length - 1], q) <= 0) bas.pop();
+    bas.push(q);
+  }
+  for (let i = p.length - 1; i >= 0; i--) {
+    const q = p[i];
+    while (haut.length > 1 && croix(haut[haut.length - 2], haut[haut.length - 1], q) <= 0) haut.pop();
+    haut.push(q);
+  }
+  bas.pop();
+  haut.pop();
+  return bas.concat(haut);
+}
+
+// enveloppe ramenée à POINTS_EMPREINTE_MAX sommets : un cercle approché par 400 segments ne sert à rien
+// à l'écran, et chaque sommet est un axe de plus à tester à chaque mouvement de souris. Les sommets les
+// moins marqués (angle le plus plat) partent les premiers.
+function simplifier(contour) {
+  const c = contour.map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]);
+  while (c.length > POINTS_EMPREINTE_MAX) {
+    let pire = 1, aire = Infinity;
+    for (let i = 0; i < c.length; i++) {
+      const a = c[(i - 1 + c.length) % c.length], b = c[i], d = c[(i + 1) % c.length];
+      const t = Math.abs((b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]));
+      if (t < aire) { aire = t; pire = i; }
+    }
+    c.splice(pire, 1);
+  }
+  return c;
+}
+
 // Marge gardée de chaque côté du plateau (x, y) : bordure (brim 8 mm), bordure des supports arbre et écart avec
 // le bord qu'Orca garde en rangeant. Sans elle, une pièce de 238 mm « tenait » sur 250 mm mais Orca la refusait
 // (« No object is fully inside the print volume »). Même valeur dans le site client (lib/rangement.js).
@@ -195,4 +287,4 @@ function tientSur(dims, imp) {
   return (x <= lx && y <= ly) || (y <= lx && x <= ly);
 }
 
-module.exports = { analyserStl, echelonnerStl, tournerStl, tientSur, lire, StlInvalide, MARGE_PLATEAU_MM };
+module.exports = { analyserStl, echelonnerStl, tournerStl, orienterStl, empreinteStl, tientSur, lire, StlInvalide, MARGE_PLATEAU_MM };

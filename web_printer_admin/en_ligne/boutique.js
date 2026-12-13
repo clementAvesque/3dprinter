@@ -5,6 +5,7 @@
 
 import { Apercu3D } from './apercu3d.js';
 import { brancherApercuStl } from './apercu-stl.js';
+import { ouvrirAgencement } from './agencement.js';
 
 const STATUTS = {
   en_attente_paiement: ['attente paiement', ''], abandonnee: ['abandonnée', ''], payee: ['à valider', 'warn'],
@@ -428,15 +429,20 @@ async function chargerPlaques() {
         await agirPlaque(p, 'classer', `Plaque ${p.numero} classée sans impression`);
       });
     }
-    // même plateau, redecoupé par Orca avec les réglages actuels du serveur : après un changement de profil,
-    // ou pour obtenir un autre rangement du plateau. Une plaque de plus ; celle-ci ne bouge pas.
+    // Même plateau, redécoupé par Orca avec les réglages actuels du serveur : après un changement de
+    // profil, ou pour obtenir un autre rangement du plateau. Une plaque de plus ; celle-ci ne bouge pas.
+    //
+    // On passe d'abord par la vue d'agencement : le rangement d'Orca place parfois une pièce de telle
+    // façon que ses supports deviennent pénibles à retirer, et c'est là qu'on la déplace ou qu'on la
+    // tourne. « Laisser Orca ranger » régénère sans rien imposer, comme avant cette vue.
     if (p.statut !== 'annulee') {
-      bouton('Régénérer', 'fantome', async () => {
-        if (!confirm(`Régénérer la plaque ${p.numero} ?\n\nOrca la redécoupe avec les réglages actuels du serveur, `
-          + 'et une nouvelle plaque est créée. Celle-ci ne bouge pas : à toi de la classer ou de l\'annuler.')) return;
-        const r = await api('POST', B(`/plaques/${p.id}/regenerer`), {});
+      bouton('Régénérer…', 'fantome', async () => {
+        const choix = await ouvrirAgencement(p);
+        if (!choix) return;                          // annulé : rien n'a bougé
+        const r = await api('POST', B(`/plaques/${p.id}/regenerer`), choix.automatique ? {} : { agencement: choix.agencement });
         if (!r.ok) { toast(texteErreur(r.json), true); return; }
-        toast(`Nouvelle plaque ${r.json.reprise} : ${r.json.pieces} pièce${r.json.pieces > 1 ? 's' : ''}, découpe en cours.`);
+        toast(`Nouvelle plaque ${r.json.reprise} : ${r.json.pieces} pièce${r.json.pieces > 1 ? 's' : ''}, `
+          + `${r.json.agencement ? 'plateau rangé à la main' : 'plateau rangé par Orca'}, découpe en cours.`);
         await chargerPlaques();
       });
     }

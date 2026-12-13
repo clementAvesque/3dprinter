@@ -31,6 +31,13 @@ const MESSAGES = {
   plaque_inconnue: 'Plaque inconnue.',
   statut_incompatible: 'Action impossible dans l\'état actuel.',
   envoi_impossible: 'Le fichier de la plaque n\'a pas pu être renvoyé à l\'imprimante.',
+  // agencement du plateau posé à la main (agencement.js) : le panneau ne devrait jamais laisser partir
+  // un agencement bancal, ces messages disent quand même ce que le serveur a refusé
+  agencement_invalide: 'Agencement du plateau refusé par le serveur : recharge la page et recommence.',
+  agencement_incomplet: 'Agencement incomplet : il manque la place d\'un exemplaire.',
+  hors_plateau: 'Une pièce est posée hors du plateau.',
+  piece_introuvable: 'Une pièce de la plaque n\'est plus dans son devis : régénération impossible.',
+  fichier_supprime: 'Le STL d\'une pièce a été effacé : il n\'y a plus de quoi redécouper la plaque.',
 };
 const texteErreur = (r) => (MESSAGES[r?.erreur] || r?.erreur || 'erreur') + (r?.detail && !MESSAGES[r?.erreur] ? ` : ${r.detail}` : '');
 

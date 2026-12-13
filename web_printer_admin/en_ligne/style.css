@@ -462,6 +462,32 @@ dialog .objet-ligne input { width: 16px; height: 16px; accent-color: var(--ok); 
 .plaque-bilan.alerte { background: color-mix(in srgb, var(--warn) 14%, transparent); }
 @media (max-width: 720px) { .plaque-pieces { grid-template-columns: minmax(0, 1fr); } }
 
+/* agencement du plateau avant une régénération : pièces déplaçables et orientables (agencement.js) */
+dialog.agencement { width: min(1100px, calc(100vw - 32px)); }
+.agencement-svg { touch-action: none; cursor: default; }
+.agencement-svg .plateau-limite { fill: none; stroke: var(--border); stroke-width: 0.8; stroke-dasharray: 4 3; }
+.objet-pose { cursor: grab; }
+.objet-pose polygon { fill: color-mix(in srgb, var(--accent) 30%, transparent); stroke: var(--accent); stroke-width: 1; }
+.objet-pose:hover polygon { fill: color-mix(in srgb, var(--accent) 45%, transparent); }
+.objet-pose.choisie polygon { fill: color-mix(in srgb, var(--accent) 55%, transparent); stroke-width: 1.6; }
+.objet-pose.genee polygon { fill: color-mix(in srgb, var(--danger) 40%, transparent); stroke: var(--danger); }
+.objet-pose:focus-visible { outline: none; }
+.objet-pose:focus-visible polygon { stroke: var(--text); stroke-width: 1.6; }
+/* poignée de rotation : visible seulement sur la pièce choisie ou survolée, sinon le plateau est illisible */
+.objet-tige { stroke: var(--accent); stroke-width: 0.7; opacity: 0; }
+.objet-poignee { fill: var(--card); stroke: var(--accent); stroke-width: 1; opacity: 0; cursor: crosshair; }
+.objet-pose:hover .objet-tige, .objet-pose:hover .objet-poignee,
+.objet-pose.choisie .objet-tige, .objet-pose.choisie .objet-poignee { opacity: 1; }
+.agencement-outils { flex-wrap: wrap; align-items: center; gap: 8px; }
+.agencement-angle { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.agencement-angle input { width: 72px; }
+.agencement-ligne { display: flex; width: 100%; text-align: left; gap: 8px; align-items: center; background: none;
+  border: 1px solid transparent; border-radius: 8px; padding: 4px 6px; }
+.agencement-ligne.choisie { border-color: var(--accent); background: var(--input); }
+.agencement-ligne.genee { border-color: var(--danger); }
+.agencement-pos { margin-left: auto; white-space: nowrap; }
+
+
 /* ----- page vidéos ----- */
 .videos { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .videos .vignette { aspect-ratio: 16 / 9; font-size: 34px; cursor: pointer; }

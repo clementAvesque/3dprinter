@@ -7,7 +7,7 @@
 //
 // Enveloppe, dans les deux sens, pour éviter le base64 sur des STL de plusieurs dizaines de Mo :
 //   [4 octets big-endian : taille du JSON][JSON utf8][octets bruts concaténés]
-// Aller  : JSON { delaiMs, profils, pieces: [{ nom, quantite, taille }] } puis les STL dans l'ordre.
+// Aller  : JSON { delaiMs, profils, pieces: [{ nom, quantite, taille, places }] } puis les STL dans l'ordre.
 // Retour : JSON { ok: true, taille } puis le gcode, ou JSON { ok: false, message, connue } seul.
 
 const http = require('node:http');
@@ -79,7 +79,7 @@ function creerServeur({ noyau, secret = SECRET } = {}) {
       const pieces = entete.pieces.map((p) => {
         const stl = octets.subarray(o, o + p.taille);
         o += p.taille;
-        return { nom: p.nom, quantite: p.quantite, stl };
+        return { nom: p.nom, quantite: p.quantite, stl, places: p.places || null };
       });
       if (o !== octets.length) throw new Error(`tailles incohérentes (${o} contre ${octets.length})`);
 

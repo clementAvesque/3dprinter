@@ -24,7 +24,9 @@ function creerNoyauDistant({ adresse, secret, delaiMs }) {
     const entete = {
       delaiMs,
       profils,
-      pieces: pieces.map((p) => ({ nom: p.nom, quantite: p.quantite, taille: p.stl.length })),
+      // places : agencement imposé par l'admin, suivi jusqu'ici pour que la machine de découpe range
+      // le plateau comme on le lui dit (voir plaques.js, « agencement »)
+      pieces: pieces.map((p) => ({ nom: p.nom, quantite: p.quantite, taille: p.stl.length, places: p.places || null })),
     };
     const corps = emballer(entete, Buffer.concat(pieces.map((p) => p.stl)));
 
