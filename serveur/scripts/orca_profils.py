@@ -57,19 +57,23 @@ REGLAGES = {
             "support_threshold_angle": "30",
             "support_on_build_plate_only": "0",
             "tree_support_auto_brim": "1",
-            # supports pensés pour le RETRAIT (02/12, jeu revu le 07/12) : ceux d'Anycubic se décollaient
-            # mal, il fallait les arracher. Arbres « slim » (ils effleurent la pièce au lieu de l'épouser),
-            # une seule couche d'interface espacée au lieu de trois serrées (c'est elle qui soudait le
-            # support à la pièce), 0,6 mm d'air sous la pièce (3 couches, un multiple de la hauteur de
-            # couche ; 0,4 restait trop dur à décoller, 0,25 à l'origine) et une pointe de contact plus
-            # fine. Contrepartie : le dessous des surplombs est plus rugueux, et plus le jeu est grand plus
-            # la première couche au-dessus du support pend. Leviers suivants si c'est encore dur :
-            # support_interface_spacing 0,5 -> 0,8, puis support_object_xy_distance 100 % -> 150 %.
-            # Pour revenir en arrière : interface à 3 couches espacées de 0,2 et jeu à 0,4.
+            # supports pensés pour le RETRAIT (02/12, jeu revu le 07/12 puis le 13/12) : ceux d'Anycubic
+            # se décollaient mal, il fallait les arracher. Arbres « slim » (ils effleurent la pièce au lieu
+            # de l'épouser), une seule couche d'interface espacée au lieu de trois serrées — c'est elle qui
+            # soudait le support à la pièce — et une pointe de contact plus fine.
+            #
+            # Le jeu sous la pièce est repassé de 0,6 à 0,4 mm (2 couches, toujours un multiple de la
+            # hauteur de couche ; 0,25 à l'origine). 0,6 décollait tout seul mais se payait sur la pièce :
+            # dessous des surplombs rugueux, et la première couche au-dessus du support qui pend d'autant
+            # plus que le jeu est grand. Le retrait reste le problème le plus facile à reprendre des deux.
+            #
+            # Si ça redevient dur à décoller, élargir le jeu est le dernier levier, pas le premier : prendre
+            # d'abord support_interface_spacing 0,5 -> 0,8, puis support_object_xy_distance 100 % -> 150 %,
+            # qui desserrent le support sans abîmer la face du dessous.
             "support_style": "tree_slim",
             "support_interface_top_layers": "1",
             "support_interface_spacing": "0.5",
-            "support_top_z_distance": "0.6",
+            "support_top_z_distance": "0.4",
             "support_object_xy_distance": "100%",
             "tree_support_tip_diameter": "0.6",
             "curr_bed_type": "Textured PEI Plate",
