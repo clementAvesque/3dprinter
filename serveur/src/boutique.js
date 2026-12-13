@@ -659,7 +659,11 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
     } catch (e) {
       if (!(e instanceof ErreurPaiement)) throw e;
       console.error(`[stripe] commande ${id} : ${e.message}`);
-      res.status(503).json({ erreur: 'paiement_indisponible' });
+      // Deux pannes très différentes sous le même toit : Stripe injoignable (réseau) passe dans quelques
+      // minutes, Stripe qui REFUSE (clé, compte, moyens de paiement) ne passera jamais tout seul. Les
+      // confondre faisait dire au site « réessaie dans quelques minutes » à un client qui ne pouvait pas
+      // payer du tout : il a réessayé cinq fois (commande 16, 13/12).
+      res.status(503).json({ erreur: e.code === 'paiement_refuse' ? 'paiement_refuse' : 'paiement_indisponible' });
     }
   }));
 

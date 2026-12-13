@@ -2,7 +2,7 @@
 // Paiements et remboursements par Stripe (API HTTP directe, sans SDK).
 //
 // Réglages (fly secrets, jamais dans le code) :
-//   STRIPE_CLE_SECRETE      sk_test_... (mode test) puis sk_live_... (réel)
+//   STRIPE_CLE_SECRETE      sk_test_/rk_test_... (mode test) puis sk_live_/rk_live_... (réel)
 //   STRIPE_SECRET_WEBHOOK   whsec_...   signature des webhooks (scripts/stripe_configurer.py)
 // Sans eux, toute opération d'argent répond « paiement_non_configure » au lieu de faire semblant.
 //
@@ -34,7 +34,11 @@ function formulaire(obj, prefixe = '', paires = []) {
 function creerPaiements(config, { fetch: fetchFn = globalThis.fetch } = {}) {
   const S = config.stripe || {};
   const configure = Boolean(S.cleSecrete && S.secretWebhook);
-  const mode = !configure ? 'aucun' : S.cleSecrete.startsWith('sk_live_') ? 'reel' : 'test';
+  // « réel » se lit sur le préfixe de la clé. Les clés restreintes (rk_live_), que Stripe recommande et que
+  // scripts/stripe_configurer.py accepte, encaissent du vrai argent exactement comme les sk_live_ : les
+  // oublier ici ferait afficher « Stripe est en mode test : les paiements sont fictifs » au panneau admin
+  // pendant que les cartes des clients sont débitées pour de bon.
+  const mode = !configure ? 'aucun' : /^(sk|rk)_live_/.test(S.cleSecrete) ? 'reel' : 'test';
 
   async function appeler(chemin, corps, idempotence) {
     if (!configure) throw new ErreurPaiement('paiement_non_configure', 'Stripe n\'est pas encore branché');
@@ -64,6 +68,11 @@ function creerPaiements(config, { fetch: fetchFn = globalThis.fetch } = {}) {
       const s = await appeler('/v1/checkout/sessions', {
         mode: 'payment',
         locale: 'fr',
+        // La carte, demandée explicitement. Sans cette ligne, Stripe choisit les moyens de paiement d'après
+        // un réglage du tableau de bord (« moyens de paiement dynamiques ») qui n'apparaît nulle part dans ce
+        // dépôt, est séparé entre test et réel, et dont l'oubli répond « No valid payment method types for
+        // this Checkout Session » (HTTP 400) au moment où un client paie — le 13/12, commande 16.
+        payment_method_types: ['card'],
         customer_email: email,
         client_reference_id: String(commande.id),
         metadata: { commande_id: String(commande.id) },

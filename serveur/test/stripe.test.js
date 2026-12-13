@@ -25,6 +25,9 @@ let srv, base, boite, stripe, totpAdmin, conf;
 function fauxStripe() {
   const appels = [];
   let n = 0;
+  // panne.checkout = 400 : Stripe répond une erreur au lieu d'une page de paiement (compte mal réglé,
+  // clé sans droits...). Sert à vérifier que le site ne raconte pas « réessaie » dans ce cas-là.
+  const panne = { checkout: null };
   const serveur = http.createServer((req, res) => {
     let corps = '';
     req.on('data', (d) => { corps += d; });
@@ -34,6 +37,10 @@ function fauxStripe() {
       res.setHeader('Content-Type', 'application/json');
       if (req.headers.authorization !== 'Bearer sk_test_faux') { res.statusCode = 401; return res.end('{"error":{"message":"clé"}}'); }
       if (req.url === '/v1/checkout/sessions') {
+        if (panne.checkout) {
+          res.statusCode = panne.checkout;
+          return res.end('{"error":{"message":"No valid payment method types for this Checkout Session."}}');
+        }
         n += 1;
         return res.end(JSON.stringify({ id: `cs_test_${n}`, url: `https://checkout.stripe.test/cs_test_${n}` }));
       }
@@ -43,7 +50,7 @@ function fauxStripe() {
       res.end('{"error":{"message":"inconnu"}}');
     });
   });
-  return { serveur, appels };
+  return { serveur, appels, panne };
 }
 
 // webhook signé comme Stripe : en-tête « t=<horodatage>,v1=<HMAC SHA-256 de "t.corps"> »
@@ -175,6 +182,9 @@ test('commande : montant pris dans le devis, page de paiement Stripe, e-mail vé
   assert.equal(appel['line_items[0][price_data][unit_amount]'], String(d.prix_matiere_cts));
   assert.equal(appel['line_items[1][price_data][unit_amount]'], String(d.livraison_cts));
   assert.equal(appel['line_items[0][price_data][currency]'], 'eur');
+  // la carte est demandée explicitement : sinon Stripe la choisit d'après un réglage du tableau de bord,
+  // invisible d'ici, et répond « No valid payment method types » quand il n'y est pas coché
+  assert.equal(appel['payment_method_types[0]'], 'card');
   assert.equal(appel.customer_email, 'alice@test.local');
   assert.match(commandeId, /^[0-9a-f-]{36}$/, 'le client reçoit l\'UUID de la commande, pas son numéro');
   assert.equal(appel['metadata[commande_id]'], String(c.id), 'Stripe garde le numéro interne (invisible du client)');
@@ -348,4 +358,25 @@ test('admin : refuser une commande payée -> remboursement Stripe réel (faux St
   const remb = stripe.appels.find((x) => x.chemin === '/v1/refunds');
   assert.equal(remb.params.payment_intent, `pi_${c.id}`);
   assert.ok(boite.some((m) => m.a === 'alice@test.local' && /remboursée/.test(m.sujet)));
+});
+
+test('Stripe répond une erreur : le client lit un refus, pas « le service ne répond pas »', async () => {
+  const carole = await clientVerifie('carole@test.local');
+  const a = await devisPret(carole);
+  stripe.panne.checkout = 400;
+  let r;
+  try {
+    r = await carole.req('POST', '/commandes', { devis_id: a.devisId, adresse_id: a.adresseId, cgv: true });
+  } finally {
+    stripe.panne.checkout = null;
+  }
+  assert.equal(r.statut, 503);
+  // « paiement_indisponible » enverrait réessayer dans quelques minutes une personne que rien ne débloquera :
+  // c'est le compte Stripe qu'il faut régler, pas le réseau qu'il faut attendre.
+  assert.equal(r.json.erreur, 'paiement_refuse', JSON.stringify(r.json));
+
+  // le devis n'est pas perdu avec la commande ratée : une fois Stripe réparé, un nouvel essai aboutit
+  const ok = await carole.req('POST', '/commandes', { devis_id: a.devisId, adresse_id: a.adresseId, cgv: true });
+  assert.equal(ok.statut, 201, JSON.stringify(ok.json));
+  assert.match(ok.json.url, /^https:\/\/checkout\.stripe\.test\//);
 });

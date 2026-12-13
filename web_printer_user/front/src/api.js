@@ -24,6 +24,9 @@ const MESSAGES = {
   reseau: 'Le serveur ne répond pas. Vérifie ta connexion (en développement : le serveur local tourne-t-il ?).',
   paiement_non_configure: 'Le paiement en ligne n\'est pas encore ouvert. Reviens bientôt !',
   paiement_indisponible: 'Le service de paiement ne répond pas. Réessaie dans quelques minutes.',
+  // panne de notre côté, que réessayer ne répare pas : ne pas envoyer le client s'acharner sur le bouton
+  paiement_refuse: 'Le paiement est bloqué de notre côté : ta carte n\'y est pour rien et rien ne t\'a été débité. '
+    + 'Nous sommes prévenus ; ton devis reste valable, réessaie un peu plus tard ou écris-nous.',
   deja_commandee: 'Ce devis est déjà commandé et payé.',
   devis_commande: 'Ce devis est commandé (paiement en cours ou fait) : il ne peut plus être supprimé.',
   devis_invalides: 'Choisis de 1 à 5 devis différents.',
