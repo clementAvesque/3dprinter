@@ -1,116 +1,368 @@
-// Agencement du plateau avant une régénération : on pose les pièces à la main, puis on lance la découpe
-// avec CET agencement-là.
+// Plateau 3D pour poser et orienter les pièces à la main avant de régénérer une plaque.
 //
-//   const choix = await ouvrirAgencement(plaque);   // { agencement: [...] } | { automatique: true } | null
+//   const choix = await ouvrirAgencement(p);
+//   // { agencement: [{ piece_id, exemplaire, x, y, rot: { x, y, z } }] }  le plateau rangé à la main
+//   // { automatique: true }                                              laisser Orca ranger
+//   // null                                                               annulé, rien ne bouge
 //
-// À quoi ça sert : le rangement d'Orca place parfois une pièce de telle façon que ses supports deviennent
-// pénibles à retirer (collée à sa voisine, tournée de travers, le mauvais côté vers l'avant). Avec cette
-// vue on la déplace et on la tourne soi-même, et le plateau découpé est celui qu'on a sous les yeux —
-// le serveur coupe le rangement automatique d'Orca quand il reçoit un agencement (serveur/src/plaques.js).
+// Pourquoi en 3D, et pas une vue de dessus : ce qui rend les supports pénibles à retirer, c'est la FACE
+// POSÉE sur le plateau. Tourner une pièce à plat ne change rien à l'impression — mêmes couches, mêmes
+// porte-à-faux, mêmes supports, le gcode est le même à la position près. La coucher sur un autre flanc
+// change tout. D'où le vrai geste de cette vue : « poser cette face », on clique la face qu'on veut en bas.
 //
-// La vue est le plateau vu de dessus, Y de l'imprimante vers le haut comme partout ailleurs dans le
-// panneau (commun.js, boutique.js) : y_svg = H - y. Le contour de chaque pièce est son empreinte réelle,
-// calculée par le serveur sur le maillage déjà mis à l'échelle et orienté — c'est la pièce qui sera
-// découpée, pas une boîte approchée. Toutes les couleurs sont dans style.css (CSP : pas de style en ligne).
+// Ce qui est montré est le maillage que la découpe recevra : le STL du client, mis à l'échelle et orienté
+// ici dans le même ordre que le serveur (serveur/src/stl.js, orienterStl), puis posé par la même matrice
+// que le projet 3MF (serveur/src/troismf.js, matrice). Ce qu'on voit est donc posé là où ce sera découpé.
+//
+// three.js est copié dans vendor/ : la CSP n'autorise que les scripts du site.
+import * as THREE from './vendor/three/three.module.min.js';
+import { OrbitControls } from './vendor/three/OrbitControls.js';
+import { STLLoader } from './vendor/three/STLLoader.js';
 
-const SVG = 'http://www.w3.org/2000/svg';
-const svgEl = (tag, attrs = {}) => {
-  const e = document.createElementNS(SVG, tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-  return e;
-};
-const el = (tag, classe, texte) => {
-  const e = document.createElement(tag);
-  if (classe) e.className = classe;
-  if (texte != null) e.textContent = texte;
-  return e;
-};
-
-// Écart minimal entre deux pièces : en dessous, leurs bordures d'adhérence se rejoignent et il faut les
-// séparer au cutter. Même valeur que le rangement de l'atelier du site (front/src/lib/rangement.js).
+// Écart gardé entre deux pièces : en dessous, leurs bordures d'adhérence se rejoindraient et elles
+// sortiraient soudées (même valeur que MARGE dans web_printer_user/front/src/lib/rangement.js).
 const ECART_MM = 6;
-const PAS_ROTATION = 15;        // crans de rotation au clavier et à la souris (Maj : au degré près)
+const PAS_ROTATION = 15;                  // crans de rotation à plat (Maj : au degré près)
+const PAS_EMPREINTE_MM = 0.5;             // finesse des empreintes au sol
 
-const arrondi = (v) => Math.round(v * 100) / 100;
-const mm = (v) => `${Math.round(v * 10) / 10}`.replace('.', ',');
+const css = (nom) => getComputedStyle(document.documentElement).getPropertyValue(nom).trim();
+const deg = (r) => (r * 180) / Math.PI;
+const rad = (d) => (d * Math.PI) / 180;
+const tour = (d) => Math.round((((d % 360) + 360) % 360) * 1e4) / 1e4;
 
-// ---------------------------------------------------------------- géométrie
+// ----------------------------------------------------------------- géométrie (conventions du serveur)
 
-// contour d'une place en coordonnées du plateau : l'empreinte de la pièce tournée autour de son centre,
-// puis posée sur (x, y). C'est exactement ce que fait le projet 3MF donné à Orca (serveur/src/troismf.js).
-function contourPose(place) {
-  const a = (place.rot * Math.PI) / 180;
-  const c = Math.cos(a), s = Math.sin(a);
-  return place.piece.contour.map(([x, y]) => [place.x + x * c - y * s, place.y + x * s + y * c]);
+// R = Rz . Ry . Rx, comme serveur/src/stl.js (rotation()). L'ordre « ZYX » de three.js nomme les matrices
+// de gauche à droite dans le produit : X s'applique donc en premier, comme pour l'orientation du client.
+function matriceRotation(rot) {
+  return new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rad(rot.x), rad(rot.y), rad(rot.z), 'ZYX'));
 }
 
-function cadre(points) {
-  const xs = points.map(([x]) => x), ys = points.map(([, y]) => y);
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+// Angles (ordre X, Y, Z) d'une rotation quelconque : c'est sous cette forme que le serveur les enregistre,
+// et trois angles suffisent à décrire n'importe quelle face posée.
+function anglesDe(m) {
+  const e = new THREE.Euler().setFromRotationMatrix(m, 'ZYX');
+  return { x: tour(deg(e.x)), y: tour(deg(e.y)), z: tour(deg(e.z)) };
 }
 
-// Deux enveloppes convexes séparées d'au moins « ecart » ? Un seul axe qui les sépare suffit à le prouver
-// (théorème de l'axe séparateur) : on essaie les normales des côtés des deux contours. Pas de chevauchement
-// = pas de pénétration ET pas de bordures qui se touchent, d'où l'écart dans la comparaison.
+// Enveloppe convexe d'un nuage de points (parcours monotone d'Andrew).
+function enveloppe(points) {
+  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cote = (liste) => {
+    const sortie = [];
+    for (const q of liste) {
+      while (sortie.length >= 2) {
+        const a = sortie[sortie.length - 2], b = sortie[sortie.length - 1];
+        if ((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]) > 0) break;
+        sortie.pop();
+      }
+      sortie.push(q);
+    }
+    return sortie;
+  };
+  const bas = cote(p), haut = cote([...p].reverse());
+  return [...bas.slice(0, -1), ...haut.slice(0, -1)];
+}
+
+// Boîte englobante et empreinte au sol du maillage une fois tourné.
+//
+// Le serveur mesure la même chose sur le vrai maillage pour écrire la matrice du 3MF (boiteOrientee) ; ici
+// il faut en plus l'empreinte, pour signaler les chevauchements, et elle change à chaque bascule. D'où le
+// cache par orientation : le calcul parcourt tous les sommets, et un maillage peut être gros.
+//
+// L'empreinte est réduite en colonnes de 0,5 mm dont on ne garde que les extrêmes en y avant l'enveloppe :
+// un maillage de plusieurs millions de triangles reste alors une poignée de points à trier. Elle est rendue
+// relative au centre de la boîte, le point que la matrice vient poser sur la position choisie.
+function mesurer(forme, rot) {
+  const cle = `${rot.x}/${rot.y}/${rot.z}`;
+  const connu = forme.cache.get(cle);
+  if (connu) return connu;
+  const e = matriceRotation(rot).elements;          // colonne par colonne : e[0..2] est l'image de x
+  const p = forme.points;
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  const colonnes = new Map();
+  for (let i = 0; i < p.length; i += 3) {
+    const x = p[i], y = p[i + 1], z = p[i + 2];
+    const q = [e[0] * x + e[4] * y + e[8] * z, e[1] * x + e[5] * y + e[9] * z, e[2] * x + e[6] * y + e[10] * z];
+    for (let d = 0; d < 3; d++) {
+      if (q[d] < min[d]) min[d] = q[d];
+      if (q[d] > max[d]) max[d] = q[d];
+    }
+    const col = Math.round(q[0] / PAS_EMPREINTE_MM);
+    const bornes = colonnes.get(col);
+    if (!bornes) colonnes.set(col, [[q[0], q[1]], [q[0], q[1]]]);
+    else {
+      if (q[1] < bornes[0][1]) bornes[0] = [q[0], q[1]];
+      if (q[1] > bornes[1][1]) bornes[1] = [q[0], q[1]];
+    }
+  }
+  const centre = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2];
+  const m = { min, max, hauteur: max[2] - min[2],
+    dims: [max[0] - min[0], max[1] - min[1]],
+    contour: enveloppe([...colonnes.values()].flat()).map(([x, y]) => [x - centre[0], y - centre[1]]) };
+  forme.cache.set(cle, m);
+  return m;
+}
+
+// Empreinte d'un exemplaire dans les coordonnées du plateau.
+const contourPose = (place, forme) => mesurer(forme, place.rot).contour.map(([x, y]) => [x + place.x, y + place.y]);
+
+// Deux empreintes convexes sont assez loin l'une de l'autre s'il existe un axe qui les sépare d'au moins
+// `ecart` (théorème de l'axe séparateur). Un seul test pour « elles se chevauchent » et « leurs bordures se
+// rejoindraient » : dans les deux cas la plaque sort soudée, dans les deux cas c'est rouge.
 function assezLoin(A, B, ecart) {
-  for (const contour of [A, B]) {
-    for (let i = 0; i < contour.length; i++) {
-      const a = contour[i], b = contour[(i + 1) % contour.length];
-      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (!l) continue;
-      const nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l;
-      const pa = A.map(([x, y]) => x * nx + y * ny);
-      const pb = B.map(([x, y]) => x * nx + y * ny);
-      if (Math.min(...pb) - Math.max(...pa) >= ecart || Math.min(...pa) - Math.max(...pb) >= ecart) return true;
+  for (const [P, Q] of [[A, B], [B, A]]) {
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length];
+      const nx = -(b[1] - a[1]), ny = b[0] - a[0];
+      const n = Math.hypot(nx, ny);
+      if (!n) continue;
+      const proj = (pts) => pts.map(([x, y]) => (x * nx + y * ny) / n);
+      const p = proj(P), q = proj(Q);
+      if (Math.min(...q) - Math.max(...p) >= ecart || Math.min(...p) - Math.max(...q) >= ecart) return true;
     }
   }
   return false;
 }
 
-// ---------------------------------------------------------------- la vue
+// ----------------------------------------------------------------- chargement des pièces
 
-export async function ouvrirAgencement(p) {
-  const r = await api('GET', `/boutique/plaques/${p.id}/agencement`);
-  if (!r.ok) {
-    toast(texteErreur(r.json), true);
-    return null;
+// Sommets du maillage tel que la découpe le recevra : STL du client mis à l'échelle, puis orienté — bascule
+// autour de X d'abord, rotation à plat ensuite, et reposé sur le plateau s'il y a bascule. C'est mot pour
+// mot ce que fait serveur/src/stl.js (echelonnerStl puis tournerStl) : la pièce montrée est la pièce
+// découpée. Le nuage de mesure est dédoublonné, le STL répétant ses sommets d'un triangle à l'autre.
+function orienter(geometrie, { echelle = 1, rotation_deg: rotation = 0, bascule_deg: bascule = 0 }) {
+  const brut = geometrie.getAttribute('position').array;
+  const cosA = Math.cos(rad(rotation)), sinA = Math.sin(rad(rotation));
+  const cosB = Math.cos(rad(bascule)), sinB = Math.sin(rad(bascule));
+  const points = new Float32Array(brut.length);
+  let bas = Infinity;
+  for (let i = 0; i < brut.length; i += 3) {
+    const x = brut[i] * echelle, y = brut[i + 1] * echelle, z = brut[i + 2] * echelle;
+    const y2 = y * cosB - z * sinB;
+    points[i] = x * cosA - y2 * sinA;
+    points[i + 1] = x * sinA + y2 * cosA;
+    points[i + 2] = y * sinB + z * cosB;
+    if (points[i + 2] < bas) bas = points[i + 2];
   }
-  return new Promise((resoudre) => dessiner(p, r.json, resoudre));
+  if (!bascule || !Number.isFinite(bas)) bas = 0;
+  if (bas) for (let i = 2; i < points.length; i += 3) points[i] -= bas;
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(points, 3));
+  g.computeVertexNormals();
+  const vus = new Set(), uniques = [];
+  for (let i = 0; i < points.length; i += 3) {
+    const cle = `${Math.round(points[i] * 64)},${Math.round(points[i + 1] * 64)},${Math.round(points[i + 2] * 64)}`;
+    if (vus.has(cle)) continue;
+    vus.add(cle);
+    uniques.push(points[i], points[i + 1], points[i + 2]);
+  }
+  return { geometrie: g, points: new Float32Array(uniques), cache: new Map() };
 }
 
-function dessiner(p, donnees, resoudre) {
-  const [L, H] = donnees.plateau_mm;
-  const marge = donnees.marge_mm;
-  // rectangle où une pièce a le droit d'être : Orca garde une marge au bord pour la bordure et les supports
-  const limites = [marge, marge, L - marge, H - marge];
+async function chargerFormes(plaqueId, pieces) {
+  const chargeur = new STLLoader();
+  const formes = await Promise.all(pieces.map(async (p) => {
+    const url = `${API}/boutique/plaques/${plaqueId}/pieces/${p.piece_id}/stl`;
+    const rep = await fetch(url, { credentials: AUTRE_ADRESSE ? 'include' : 'same-origin' });
+    if (!rep.ok) throw new Error(`${p.nom} : STL illisible (${rep.status})`);
+    return [p.piece_id, orienter(chargeur.parse(await rep.arrayBuffer()), p)];
+  }));
+  return new Map(formes);
+}
 
-  // une place par exemplaire posé sur le plateau
-  const pieces = new Map(donnees.pieces.map((x) => [x.piece_id, x]));
-  const places = [];
-  for (const piece of donnees.pieces) {
-    for (let n = 1; n <= piece.quantite; n++) {
-      const depart = donnees.places.find((pl) => pl.piece_id === piece.piece_id && pl.exemplaire === n);
-      places.push({ piece, piece_id: piece.piece_id, exemplaire: n, rot: depart?.rot ?? 0,
-        x: depart?.x ?? L / 2, y: depart?.y ?? H / 2 });
-    }
+// ----------------------------------------------------------------- rangement automatique
+
+// Rangement en étagères, repris de web_printer_user/front/src/lib/rangement.js : les pièces sont posées en
+// rangées, de la plus profonde à la plus courte, et le tout est recentré. Les orientations sont gardées —
+// c'est le travail de l'admin, pas quelque chose à écraser en rangeant.
+function ranger(places, formes, plateau, marge) {
+  const utile = [plateau[0] - 2 * marge, plateau[1] - 2 * marge];
+  const tries = [...places].sort((a, b) => mesurer(formes.get(b.piece_id), b.rot).dims[1]
+    - mesurer(formes.get(a.piece_id), a.rot).dims[1]);
+  let x = 0, y = 0, profondeurRangee = 0;
+  for (const place of tries) {
+    const [l, h] = mesurer(formes.get(place.piece_id), place.rot).dims;
+    if (x > 0 && x + l > utile[0]) { x = 0; y += profondeurRangee + ECART_MM; profondeurRangee = 0; }
+    place.x = marge + x + l / 2;
+    place.y = marge + y + h / 2;
+    x += l + ECART_MM;
+    profondeurRangee = Math.max(profondeurRangee, h);
   }
-  let choisie = null;
+  // le tas est posé au fond à gauche : on le recentre, c'est là qu'Orca travaille le mieux
+  const decalage = Math.max(0, (utile[1] - (y + profondeurRangee)) / 2);
+  for (const place of places) place.y += decalage;
+}
 
-  // ------------------------------------------------ contraintes
+// ----------------------------------------------------------------- la vue
 
-  // pièce ramenée dans le plateau : on ne peut pas la sortir, on la pousse contre le bord (la pièce plus
-  // grande que le plateau, elle, est centrée : Orca refusera, et le message le dira)
+// `choisis` : les exemplaires retenus dans « Réimprimer des pièces… », tels que /objets les donne
+// ({ piece_id, exemplaire }). Ils sont renumérotés 1..n par pièce, comme ils le seront sur la nouvelle
+// plaque — c'est cette numérotation-là que le serveur attend. Sans liste, toute la plaque est posée.
+export async function ouvrirAgencement(p, choisis = null) {
+  const r = await api('GET', `/boutique/plaques/${p.id}/agencement`);
+  if (!r.ok) { toast(texteErreur(r.json), true); return null; }
+  const { marge_mm: marge, source } = r.json;
+  // hauteur absente (serveur d'une version précédente) : sans elle la caméra part en NaN et la vue n'est
+  // plus qu'un rectangle noir. Mieux vaut une valeur plausible qu'un plateau invisible.
+  const plateau = [r.json.plateau_mm[0], r.json.plateau_mm[1], r.json.plateau_mm[2] || 250];
+
+  const compte = new Map();                       // pièce d'origine -> nombre d'exemplaires retenus
+  const retenus = (choisis || r.json.places).map((o) => {
+    const n = (compte.get(o.piece_id) || 0) + 1;
+    compte.set(o.piece_id, n);
+    return { piece_id: o.piece_id, origine: o.exemplaire, exemplaire: n };
+  });
+  const pieces = r.json.pieces.filter((x) => compte.has(x.piece_id))
+    .map((x) => ({ ...x, quantite: compte.get(x.piece_id) }));
+  if (!pieces.length) { toast('Aucune pièce à poser sur le plateau.', true); return null; }
+
+  let formes;
+  try {
+    formes = await chargerFormes(p.id, pieces);
+  } catch (e) {
+    toast(`Plateau impossible à ouvrir — ${e.message}`, true);
+    return null;
+  }
+
+  // chaque exemplaire retenu repart de sa position actuelle sur la plaque d'origine ; si elle est inconnue
+  // (gcode sans définitions d'objets), on range le plateau une première fois
+  const noms = new Map(pieces.map((x) => [x.piece_id, x.nom]));
+  const connues = new Map(r.json.places.map((x) => [`${x.piece_id}/${x.exemplaire}`, x]));
+  let toutesConnues = true;
+  const places = retenus.map((t) => {
+    const avant = connues.get(`${t.piece_id}/${t.origine}`);
+    if (!avant) toutesConnues = false;
+    return { piece_id: t.piece_id, exemplaire: t.exemplaire,
+      x: avant?.x ?? 0, y: avant?.y ?? 0, rot: { ...(avant?.rot || { x: 0, y: 0, z: 0 }) } };
+  });
+  if (!toutesConnues) ranger(places, formes, plateau, marge);
+
+  const boite = document.createElement('dialog');
+  boite.className = 'plaque-valider agencement';
+  const titre = document.createElement('h3');
+  titre.textContent = `Plaque ${r.json.numero} — poser les pièces`;
+  const aide = document.createElement('p');
+  aide.className = 'agencement-aide';
+  aide.textContent = 'Clic gauche pour choisir et déplacer une pièce, clic droit pour tourner la vue, molette pour zoomer. '
+    + 'Tourner une pièce à plat ne change rien à l\'impression : c\'est la face posée sur le plateau qui décide des '
+    + 'supports, d\'où « Poser cette face » puis un clic sur la face à mettre en bas.';
+  const vue = document.createElement('div');
+  vue.className = 'agencement-vue';
+  const canevas = document.createElement('canvas');
+  vue.append(canevas);
+  const outils = document.createElement('div');
+  outils.className = 'agencement-outils';
+  const etat = document.createElement('p');
+  etat.className = 'agencement-ligne';
+  const actions = document.createElement('div');
+  actions.className = 'actions';
+  boite.append(titre, aide, vue, outils, etat, actions);
+  document.body.append(boite);
+
+  // ---- scène
+  let rendu;
+  try {
+    rendu = new THREE.WebGLRenderer({ antialias: true, canvas: canevas });
+  } catch (e) {
+    // sans WebGL, autant le dire : un canevas vide ne ressemble qu'à une vue cassée
+    boite.remove();
+    toast(`Plateau 3D impossible : ce navigateur n'a pas de WebGL (${e.message}).`, true);
+    return null;
+  }
+  rendu.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  rendu.setClearColor(new THREE.Color(css('--card') || '#ffffff'), 1);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, 1, 1, 4000);
+  camera.up.set(0, 0, 1);                               // Z vers le haut, comme le plateau
+  scene.add(new THREE.AmbientLight(0xffffff, 1.5));
+  const lampe = new THREE.DirectionalLight(0xffffff, 1.8);
+  lampe.position.set(-0.4, -1, 1.4);
+  scene.add(lampe);
+
+  // plateau : sol, quadrillage de 10 mm, et la marge qu'Orca garde au bord (bordure, supports)
+  const sol = new THREE.Mesh(new THREE.PlaneGeometry(plateau[0], plateau[1]),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(css('--input') || '#f8f9fa') }));
+  sol.position.set(plateau[0] / 2, plateau[1] / 2, -0.05);
+  scene.add(sol);
+  const lignes = [];
+  for (let x = 0; x <= plateau[0]; x += 10) lignes.push(x, 0, 0, x, plateau[1], 0);
+  for (let y = 0; y <= plateau[1]; y += 10) lignes.push(0, y, 0, plateau[0], y, 0);
+  const grille = new THREE.BufferGeometry();
+  grille.setAttribute('position', new THREE.BufferAttribute(new Float32Array(lignes), 3));
+  scene.add(new THREE.LineSegments(grille, new THREE.LineBasicMaterial({
+    color: new THREE.Color(css('--border') || '#e3e5e8'), transparent: true, opacity: 0.6 })));
+  const cadre = (pts, couleur, z) => {
+    const g = new THREE.BufferGeometry().setFromPoints(pts.map(([x, y]) => new THREE.Vector3(x, y, z)));
+    scene.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: new THREE.Color(couleur) })));
+  };
+  cadre([[marge, marge], [plateau[0] - marge, marge], [plateau[0] - marge, plateau[1] - marge],
+    [marge, plateau[1] - marge], [marge, marge]], css('--muted') || '#6b7280', 0.02);
+  // le bord avant du plateau, celui qui fait face à l'opérateur : sans lui on ne sait plus où on regarde
+  cadre([[0, 0], [plateau[0], 0]], css('--accent') || '#2563eb', 0.03);
+
+  const COULEURS = {
+    posee: new THREE.Color(css('--accent') || '#2563eb'),
+    choisie: new THREE.Color(css('--warn') || '#d97706'),   // ni bleu ni rouge : « celle que je tiens »
+    genee: new THREE.Color(css('--danger') || '#dc2626'),
+  };
+  const mailles = places.map((place) => {
+    const m = new THREE.Mesh(formes.get(place.piece_id).geometrie,
+      new THREE.MeshPhongMaterial({ color: COULEURS.posee.clone(), shininess: 15, flatShading: true }));
+    m.matrixAutoUpdate = false;
+    m.userData.place = place;
+    scene.add(m);
+    return m;
+  });
+
+  const controles = new OrbitControls(camera, canevas);
+  controles.target.set(plateau[0] / 2, plateau[1] / 2, 0);
+  camera.position.set(plateau[0] / 2, -plateau[1] * 0.55, plateau[1] * 0.45);
+  controles.update();
+
+  // le canevas est dimensionné avant la première image : sans ça la vue reste à la taille par défaut de
+  // <canvas> (300 x 150) étirée en plein cadre, le temps que l'observateur se réveille
+  const taille = () => {
+    const { width, height } = vue.getBoundingClientRect();
+    if (!width || !height) return;
+    rendu.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+  };
+
+  // ---- état courant
+  let choisie = places[0] || null;
+  let modeFace = false;
+
+  // Matrice d'un exemplaire : exactement celle du projet 3MF (serveur/src/troismf.js, matrice). Le centre
+  // de l'empreinte de la pièce tournée vient sur (x, y), et son point le plus bas sur le plateau — une
+  // pièce basculée passerait sinon sous le plateau.
+  function poser(maille) {
+    const place = maille.userData.place;
+    const { min, max } = mesurer(formes.get(place.piece_id), place.rot);
+    maille.matrix.copy(new THREE.Matrix4()
+      .setPosition(place.x - (min[0] + max[0]) / 2, place.y - (min[1] + max[1]) / 2, -min[2])
+      .multiply(matriceRotation(place.rot)));
+  }
+
+  // Pièce ramenée dans la zone utile : on borne son centre pour que son empreinte y tienne. Hors du
+  // plateau, Orca refuserait la découpe ; dans la marge, la pièce sort mal (bordure rognée).
   function serrer(place) {
-    const [x0, y0, x1, y1] = cadre(contourPose(place));
-    const pousser = (bas, haut, min, max) => (haut - bas > max - min ? (min + max) / 2 - (bas + haut) / 2
-      : Math.min(Math.max(0, min - bas), max - haut));
-    place.x += pousser(x0, x1, limites[0], limites[2]);
-    place.y += pousser(y0, y1, limites[1], limites[3]);
+    const { dims } = mesurer(formes.get(place.piece_id), place.rot);
+    ['x', 'y'].forEach((axe, d) => {
+      const demi = dims[d] / 2;
+      const bas = marge + demi, haut = plateau[d] - marge - demi;
+      place[axe] = bas > haut ? plateau[d] / 2 : Math.min(haut, Math.max(bas, place[axe]));
+    });
   }
 
-  // places qui se chevauchent ou se gênent (bordures confondues)
+  const tropHaute = (place) => mesurer(formes.get(place.piece_id), place.rot).hauteur > plateau[2];
+
+  // Pièces qui se gênent : chevauchement ou bordures qui se rejoindraient, c'est le même défaut.
   function genees() {
-    const contours = places.map(contourPose);
+    const contours = places.map((place) => contourPose(place, formes.get(place.piece_id)));
     const mauvaises = new Set();
     for (let i = 0; i < places.length; i++) {
       for (let j = i + 1; j < places.length; j++) {
@@ -120,261 +372,207 @@ function dessiner(p, donnees, resoudre) {
     return mauvaises;
   }
 
-  // pièce plus grande que la place qui lui reste : Orca refuserait le plateau
-  const debordent = () => places.filter((pl) => {
-    const [x0, y0, x1, y1] = cadre(contourPose(pl));
-    return x0 < limites[0] - 0.01 || y0 < limites[1] - 0.01 || x1 > limites[2] + 0.01 || y1 > limites[3] + 0.01;
-  }).length;
-
-  // Rangement automatique « en étagères » : les pièces les plus hautes d'abord, posées en rangées, le tout
-  // centré sur le plateau. Même méthode que l'aperçu du site (front/src/lib/rangement.js) et assez proche
-  // de ce que fait Orca pour servir de point de départ ou de retour en arrière.
-  function ranger() {
-    const items = places.map((pl) => {
-      const [x0, y0, x1, y1] = cadre(contourPose({ ...pl, x: 0, y: 0 }));
-      return { pl, l: x1 - x0, h: y1 - y0, dx: -(x0 + x1) / 2, dy: -(y0 + y1) / 2 };
-    }).sort((a, b) => b.h - a.h || b.l - a.l);
-    const etageres = [];
-    let yLibre = limites[1];
-    for (const it of items) {
-      let e = etageres.find((s) => it.h <= s.h && s.x + it.l <= limites[2]);
-      if (!e && yLibre + it.h <= limites[3]) {
-        e = { y: yLibre, h: it.h, x: limites[0] };
-        etageres.push(e);
-        yLibre += it.h + ECART_MM;
-      }
-      if (!e) continue;                   // plus de place : la pièce reste où elle est, signalée en rouge
-      // le contour n'est pas forcément centré sur (x, y) une fois tourné : dx, dy recentrent la case
-      it.pl.x = e.x + it.l / 2 + it.dx;
-      it.pl.y = e.y + it.h / 2 + it.dy;
-      e.x += it.l + ECART_MM;
+  let valider;
+  function redessiner() {
+    const mauvaises = genees();
+    const hautes = places.filter(tropHaute);
+    mailles.forEach((m, i) => {
+      poser(m);
+      const place = m.userData.place;
+      const couleur = mauvaises.has(i) || tropHaute(place) ? COULEURS.genee
+        : (place === choisie ? COULEURS.choisie : COULEURS.posee);
+      m.material.color.copy(couleur);
+      m.material.emissive.setHex(place === choisie ? 0x202020 : 0x000000);
+    });
+    const soucis = [];
+    if (mauvaises.size) {
+      soucis.push(`${mauvaises.size} pièce${mauvaises.size > 1 ? 's se gênent' : ' en gêne'} `
+        + `(moins de ${ECART_MM} mm entre elles, les bordures se rejoindraient)`);
     }
-    const pose = places.map(contourPose);
-    if (pose.length) {                    // le groupe est centré sur le plateau, comme le fait Orca
-      const [x0, y0, x1, y1] = cadre(pose.flat());
-      const dx = (L - x1 - x0) / 2, dy = (H - y1 - y0) / 2;
-      for (const pl of places) { pl.x += dx; pl.y += dy; }
+    if (hautes.length) {
+      soucis.push(`${hautes.length} pièce${hautes.length > 1 ? 's dépassent' : ' dépasse'} `
+        + `la hauteur du plateau (${plateau[2]} mm)`);
     }
-    for (const pl of places) serrer(pl);
+    etat.textContent = soucis.length ? `À corriger : ${soucis.join(' ; ')}.`
+      : `${places.length} pièce${places.length > 1 ? 's posées' : ' posée'}, plateau bon à découper.`;
+    etat.classList.toggle('mauvais', soucis.length > 0);
+    if (valider) valider.disabled = soucis.length > 0;
+    majOutils();
   }
 
-  // ------------------------------------------------ plateau
-
-  const svg = svgEl('svg', { viewBox: `0 0 ${L} ${H}`, class: 'plateau-svg agencement-svg',
-    'aria-label': `Plateau ${L} × ${H} mm : glisse une pièce pour la déplacer, sa poignée pour la tourner` });
-  svg.append(svgEl('rect', { x: 0, y: 0, width: L, height: H, rx: 4, class: 'plateau-fond' }));
-  for (let g = 50; g < Math.max(L, H); g += 50) {
-    if (g < L) svg.append(svgEl('line', { x1: g, y1: 0, x2: g, y2: H, class: 'plateau-grille' }));
-    if (g < H) svg.append(svgEl('line', { x1: 0, y1: g, x2: L, y2: g, class: 'plateau-grille' }));
-  }
-  // la marge qu'Orca garde au bord : une pièce qui la dépasse fait refuser tout le plateau
-  svg.append(svgEl('rect', { x: marge, y: marge, width: L - 2 * marge, height: H - 2 * marge, class: 'plateau-limite' }));
-
-  const dessins = places.map((place, i) => {
-    const groupe = svgEl('g', { class: 'objet objet-pose', tabindex: '0', role: 'button' });
-    const forme = svgEl('polygon');
-    const titre = svgEl('title');
-    const num = svgEl('text', { class: 'objet-num' });
-    num.textContent = String(i + 1);
-    // poignée de rotation : au-dessus de la pièce, reliée à son centre. On la tire pour tourner.
-    const tige = svgEl('line', { class: 'objet-tige' });
-    const poignee = svgEl('circle', { r: 4.5, class: 'objet-poignee' });
-    groupe.append(forme, tige, poignee, titre, num);
-    svg.append(groupe);
-    // longueur de la tige : de quoi sortir de la pièce, quelle que soit sa rotation
-    const rayon = Math.max(...place.piece.contour.map(([x, y]) => Math.hypot(x, y))) + 8;
-    return { groupe, forme, titre, num, tige, poignee, place, rayon };
-  });
-
-  // position d'un événement de souris en millimètres sur le plateau (la matrice du SVG fait la conversion :
-  // elle tient compte de la mise à l'échelle ET des bandes vides quand le plateau n'est pas carré)
-  function enMm(e) {
-    const m = svg.getScreenCTM();
-    if (!m) return null;
-    const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
-    return [pt.x, H - pt.y];
-  }
-
-  // ------------------------------------------------ souris
-
-  let geste = null;             // { place, mode: 'deplacer' | 'tourner', dx, dy }
-  function surAppui(e, place, mode) {
-    const point = enMm(e);
-    if (!point) return;
-    e.preventDefault();
-    choisie = place;
-    geste = mode === 'tourner' ? { place, mode } : { place, mode, dx: place.x - point[0], dy: place.y - point[1] };
-    svg.setPointerCapture(e.pointerId);
-    maj();
-  }
-  svg.addEventListener('pointermove', (e) => {
-    if (!geste) return;
-    const point = enMm(e);
-    if (!point) return;
-    if (geste.mode === 'deplacer') {
-      geste.place.x = point[0] + geste.dx;
-      geste.place.y = point[1] + geste.dy;
-    } else {
-      // angle du centre vers le curseur, poignée vers le haut à 0° ; crans de 15°, au degré près avec Maj
-      const brut = (Math.atan2(point[1] - geste.place.y, point[0] - geste.place.x) * 180) / Math.PI - 90;
-      geste.place.rot = ((e.shiftKey ? Math.round(brut) : Math.round(brut / PAS_ROTATION) * PAS_ROTATION) % 360 + 360) % 360;
+  // ---- outils de la pièce choisie
+  function majOutils() {
+    outils.replaceChildren();
+    if (!choisie) {
+      outils.textContent = 'Cliquez une pièce pour la déplacer ou l\'orienter.';
+      return;
     }
-    serrer(geste.place);
-    maj();
-  });
-  const finGeste = (e) => {
-    if (!geste) return;
-    geste = null;
-    if (svg.hasPointerCapture?.(e.pointerId)) svg.releasePointerCapture(e.pointerId);
-    maj();
+    const m = mesurer(formes.get(choisie.piece_id), choisie.rot);
+    const quoi = document.createElement('span');
+    quoi.className = 'agencement-pos';
+    quoi.textContent = `${noms.get(choisie.piece_id)} n° ${choisie.exemplaire} — posée en `
+      + `${choisie.x.toFixed(1)} x ${choisie.y.toFixed(1)} mm, encombrement `
+      + `${m.dims[0].toFixed(1)} x ${m.dims[1].toFixed(1)} x ${m.hauteur.toFixed(1)} mm`;
+    outils.append(quoi);
+
+    const bouton = (texte, infobulle, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'fantome';
+      b.textContent = texte;
+      b.title = infobulle;
+      b.addEventListener('click', () => { fn(); serrer(choisie); redessiner(); });
+      outils.append(b);
+      return b;
+    };
+    // rotation composée sur celle en cours : enchaîner des quarts de tour reste prévisible
+    const tourner = (axe, pas) => {
+      choisie.rot = anglesDe(new THREE.Matrix4().makeRotationAxis(axe, rad(pas)).multiply(matriceRotation(choisie.rot)));
+    };
+    const face = bouton(modeFace ? 'Cliquez la face à poser' : 'Poser cette face…',
+      'Choisir la face à mettre sur le plateau : c\'est elle qui décide des supports à retirer',
+      () => { modeFace = !modeFace; });
+    face.classList.toggle('actif', modeFace);
+    bouton('Coucher vers l\'arrière', 'Un quart de tour autour de X : change la face posée',
+      () => tourner(new THREE.Vector3(1, 0, 0), 90));
+    bouton('Coucher sur le côté', 'Un quart de tour autour de Y : change la face posée',
+      () => tourner(new THREE.Vector3(0, 1, 0), 90));
+    bouton('Pivoter à plat', `${PAS_ROTATION}° autour de Z : ne change ni la face posée ni les supports`,
+      () => tourner(new THREE.Vector3(0, 0, 1), PAS_ROTATION));
+    bouton('Remettre d\'aplomb', 'Reprendre l\'orientation du fichier du client',
+      () => { choisie.rot = { x: 0, y: 0, z: 0 }; });
+  }
+
+  // ---- souris
+  const viseur = new THREE.Raycaster();
+  const plateauPlan = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+  let saisie = null;                       // { maille, ecart } pendant un déplacement
+
+  const souris = (e) => {
+    const r2 = canevas.getBoundingClientRect();
+    return new THREE.Vector2(((e.clientX - r2.left) / r2.width) * 2 - 1, -((e.clientY - r2.top) / r2.height) * 2 + 1);
   };
-  svg.addEventListener('pointerup', finGeste);
-  svg.addEventListener('pointercancel', finGeste);
-  // clic dans le vide : plus rien de choisi
-  svg.addEventListener('pointerdown', (e) => { if (e.target === svg || e.target.classList.contains('plateau-fond')) { choisie = null; maj(); } });
+  const viser = (e) => {
+    viseur.setFromCamera(souris(e), camera);
+    return viseur.intersectObjects(mailles, false)[0] || null;
+  };
+  const surLeSol = (e) => {
+    viseur.setFromCamera(souris(e), camera);
+    const point = new THREE.Vector3();
+    return viseur.ray.intersectPlane(plateauPlan, point) ? point : null;
+  };
 
-  for (const d of dessins) {
-    d.groupe.addEventListener('pointerdown', (e) => surAppui(e, d.place, 'deplacer'));
-    d.poignee.addEventListener('pointerdown', (e) => { e.stopPropagation(); surAppui(e, d.place, 'tourner'); });
-    d.groupe.addEventListener('focus', () => { choisie = d.place; maj(); });
-  }
+  // En phase de capture sur le conteneur : OrbitControls écoute le canevas lui-même, et c'est le seul
+  // endroit d'où on peut le neutraliser avant qu'il ne prenne la main sur un clic qui saisit une pièce.
+  vue.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    const touche = viser(e);
+    if (!touche) { choisie = null; modeFace = false; redessiner(); return; }
+    choisie = touche.object.userData.place;
+    if (modeFace) {
+      // la normale de la face visée, ramenée dans le repère du plateau, doit regarder vers le bas
+      const normale = touche.face.normal.clone()
+        .applyMatrix4(new THREE.Matrix4().extractRotation(touche.object.matrix)).normalize();
+      const vers = new THREE.Matrix4().makeRotationFromQuaternion(
+        new THREE.Quaternion().setFromUnitVectors(normale, new THREE.Vector3(0, 0, -1)));
+      choisie.rot = anglesDe(vers.multiply(matriceRotation(choisie.rot)));
+      modeFace = false;
+      serrer(choisie);
+      redessiner();
+      return;
+    }
+    const point = surLeSol(e);
+    if (point) {
+      controles.enabled = false;
+      saisie = { maille: touche.object, ecart: [choisie.x - point.x, choisie.y - point.y] };
+      canevas.setPointerCapture?.(e.pointerId);
+    }
+    redessiner();
+  }, { capture: true });
 
-  // clavier : flèches pour déplacer (Maj : 10 mm), R pour tourner. Une pièce de 5 mm est difficile à
-  // attraper à la souris sur un plateau de 250.
-  svg.addEventListener('keydown', (e) => {
-    if (!choisie) return;
+  vue.addEventListener('pointermove', (e) => {
+    if (!saisie) return;
+    const point = surLeSol(e);
+    if (!point) return;
+    const place = saisie.maille.userData.place;
+    place.x = point.x + saisie.ecart[0];
+    place.y = point.y + saisie.ecart[1];
+    serrer(place);
+    redessiner();
+  });
+  const lacher = () => { saisie = null; controles.enabled = true; };
+  vue.addEventListener('pointerup', lacher);
+  vue.addEventListener('pointercancel', lacher);
+
+  // ---- clavier : au millimètre, ce que la souris ne sait pas faire
+  boite.addEventListener('keydown', (e) => {
+    if (!choisie || e.target.tagName === 'INPUT') return;
     const pas = e.shiftKey ? 10 : 1;
-    const bouge = { ArrowLeft: [-pas, 0], ArrowRight: [pas, 0], ArrowUp: [0, pas], ArrowDown: [0, -pas] }[e.key];
-    if (bouge) { choisie.x += bouge[0]; choisie.y += bouge[1]; } else if (e.key === 'r' || e.key === 'R') {
-      choisie.rot = ((choisie.rot + (e.key === 'R' ? -PAS_ROTATION : PAS_ROTATION)) % 360 + 360) % 360;
+    const fleches = { ArrowLeft: [-pas, 0], ArrowRight: [pas, 0], ArrowUp: [0, pas], ArrowDown: [0, -pas] };
+    if (fleches[e.key]) {
+      choisie.x += fleches[e.key][0];
+      choisie.y += fleches[e.key][1];
+    } else if (e.key === 'r' || e.key === 'R') {
+      const angle = (e.key === 'R' ? -1 : 1) * (e.shiftKey ? 1 : PAS_ROTATION);
+      choisie.rot = anglesDe(new THREE.Matrix4().makeRotationZ(rad(angle)).multiply(matriceRotation(choisie.rot)));
     } else return;
     e.preventDefault();
     serrer(choisie);
-    maj();
+    redessiner();
   });
 
-  // ------------------------------------------------ panneau de droite
-
-  const liste = el('div', 'tri');
-  const lignes = places.map((place, i) => {
-    const ligne = el('button', 'objet-ligne agencement-ligne');
-    ligne.type = 'button';
-    ligne.append(el('span', 'objet-pastille', String(i + 1)), el('span', null, `${place.piece.nom} · n° ${place.exemplaire}`),
-      el('span', 'muted small agencement-pos'));
-    ligne.onclick = () => { choisie = place; maj(); };
-    liste.append(ligne);
-    return ligne;
-  });
-
-  const angle = el('input');
-  angle.type = 'number';
-  angle.step = String(PAS_ROTATION);
-  angle.min = '0';
-  angle.max = '359';
-  angle.oninput = () => {
-    if (!choisie || angle.value === '') return;
-    choisie.rot = ((Number(angle.value) % 360) + 360) % 360;
-    serrer(choisie);
-    maj(false);
-  };
-  const etiquetteAngle = el('label', 'agencement-angle');
-  etiquetteAngle.append(el('span', null, 'Rotation à plat'), angle, el('span', 'muted small', '°'));
-
-  const bilan = el('p', 'plaque-bilan');
-
-  // ------------------------------------------------ mise à jour de l'affichage
-
-  function maj(replacerAngle = true) {
-    const mauvaises = genees();
-    dessins.forEach((d, i) => {
-      const pose = contourPose(d.place);
-      d.forme.setAttribute('points', pose.map(([x, y]) => `${arrondi(x)},${arrondi(H - y)}`).join(' '));
-      d.num.setAttribute('x', arrondi(d.place.x));
-      d.num.setAttribute('y', arrondi(H - d.place.y));
-      // Poignée de rotation : au bout d'une tige partant du centre, tournée avec la pièce — elle montre
-      // donc l'angle courant, et on la tire pour le changer. Sa longueur vient de l'empreinte NON tournée,
-      // pour qu'elle ne s'allonge pas en tournant.
-      const a = ((d.place.rot + 90) * Math.PI) / 180;
-      const bx = d.place.x + d.rayon * Math.cos(a), by = d.place.y + d.rayon * Math.sin(a);
-      d.tige.setAttribute('x1', arrondi(d.place.x));
-      d.tige.setAttribute('y1', arrondi(H - d.place.y));
-      d.tige.setAttribute('x2', arrondi(bx));
-      d.tige.setAttribute('y2', arrondi(H - by));
-      d.poignee.setAttribute('cx', arrondi(bx));
-      d.poignee.setAttribute('cy', arrondi(H - by));
-      d.groupe.classList.toggle('genee', mauvaises.has(i));
-      d.groupe.classList.toggle('choisie', d.place === choisie);
-      d.titre.textContent = `${d.place.piece.nom} · n° ${d.place.exemplaire} · ${mm(d.place.x)} × ${mm(d.place.y)} mm`
-        + `${d.place.rot ? ` · ${Math.round(d.place.rot)}°` : ''}`;
-      lignes[i].classList.toggle('genee', mauvaises.has(i));
-      lignes[i].classList.toggle('choisie', d.place === choisie);
-      lignes[i].querySelector('.agencement-pos').textContent = `${mm(d.place.x)} × ${mm(d.place.y)} mm`
-        + `${d.place.rot ? ` · ${Math.round(d.place.rot)}°` : ''}`;
-    });
-    etiquetteAngle.hidden = !choisie;
-    if (choisie && replacerAngle) angle.value = String(Math.round(choisie.rot));
-    const dehors = debordent();
-    const pret = !mauvaises.size && !dehors;
-    confirmer.disabled = !pret;
-    bilan.className = `plaque-bilan${pret ? '' : ' alerte'}`;
-    bilan.textContent = dehors
-      ? `${dehors} pièce(s) ne tiennent pas dans le plateau : Orca refuserait ce plateau. Range-les ou laisse Orca ranger.`
-      : mauvaises.size
-        ? `${mauvaises.size} pièce(s) en rouge se chevauchent ou se touchent de trop près (moins de ${ECART_MM} mm : leurs `
-          + 'bordures d\'adhérence se rejoindraient). Écarte-les pour pouvoir régénérer.'
-        : `${places.length} pièce(s) posées. Glisse une pièce pour la déplacer, sa poignée pour la tourner `
-          + '(Maj : au degré près) ; flèches et R au clavier.';
-  }
-
-  // ------------------------------------------------ boîte de dialogue
-
-  const boite = el('dialog', 'plaque-valider agencement');
-  boite.setAttribute('aria-labelledby', 'agencement-titre');
-  const titre = el('h2', null, `Agencement de la plaque ${donnees.numero}`);
-  titre.id = 'agencement-titre';
-
-  let reponse = null;
-  const fermer = (r) => { reponse = r; boite.close(); };
-  boite.addEventListener('close', () => {
+  // ---- boutons
+  let fini;
+  const promesse = new Promise((r2) => { fini = r2; });
+  let arreter = false;
+  const observateur = new ResizeObserver(taille);
+  const fermer = (choix) => {
+    arreter = true;
+    observateur.disconnect();
+    controles.dispose();
+    rendu.dispose();
+    boite.close();
     boite.remove();
-    resoudre(reponse);
-  });
-
-  const bouton = (texte, classe, action) => {
-    const b = el('button', classe, texte);
+    fini(choix);
+  };
+  const action = (texte, classe, infobulle, fn) => {
+    const b = document.createElement('button');
     b.type = 'button';
-    b.onclick = action;
+    b.className = classe;
+    b.textContent = texte;
+    if (infobulle) b.title = infobulle;
+    b.addEventListener('click', fn);
+    actions.append(b);
     return b;
   };
-  const confirmer = bouton('Confirmer et régénérer', 'primaire', () => fermer({
-    agencement: places.map((pl) => ({ piece_id: pl.piece_id, exemplaire: pl.exemplaire,
-      x: arrondi(pl.x), y: arrondi(pl.y), rot: arrondi(pl.rot) })),
+  action('Ranger automatiquement', 'fantome', 'Replacer les pièces en rangées, sans toucher à leur orientation', () => {
+    ranger(places, formes, plateau, marge);
+    places.forEach(serrer);
+    redessiner();
+  });
+  action('Annuler', 'fantome', null, () => fermer(null));
+  action('Laisser Orca ranger', 'fantome',
+    'Régénérer sans agencement : Orca range et oriente le plateau comme d\'habitude', () => fermer({ automatique: true }));
+  valider = action('Confirmer et régénérer', 'primaire', null, () => fermer({
+    agencement: places.map(({ piece_id, exemplaire, x, y, rot }) => ({ piece_id, exemplaire, x, y, rot })),
   }));
-  // retour à l'agencement automatique : on régénère sans rien imposer, Orca range le plateau comme avant
-  const automatique = bouton('Laisser Orca ranger', 'fantome', () => fermer({ automatique: true }));
-  automatique.title = 'Régénérer sans imposer d\'agencement : Orca range le plateau comme d\'habitude';
 
-  const outils = el('div', 'row agencement-outils');
-  outils.append(bouton('Ranger automatiquement', 'fantome', () => { ranger(); choisie = null; maj(); }), etiquetteAngle);
+  // ---- boucle de rendu
+  const image = () => {
+    if (arreter) return;
+    requestAnimationFrame(image);
+    controles.update();
+    rendu.render(scene, camera);
+  };
 
-  const corps = el('div', 'plaque-corps plaque-pieces');
-  const droite = el('div', 'plaque-liste');
-  droite.append(el('p', 'small', donnees.source === 'gcode'
-    ? 'Les pièces sont à leur place actuelle sur le plateau, droites : Orca ne les tournera plus de lui-même, '
-      + 'donc celles qu\'il avait tournées peuvent se chevaucher ici. Range-les, ou repars du rangement automatique.'
-    : 'Ce gcode ne dit pas où les pièces sont posées : le plateau a été rangé automatiquement pour commencer.'),
-  outils, liste);
-  corps.append(svg, droite);
-
-  const actions = el('div', 'row plaque-actions');
-  actions.append(bouton('Annuler', 'fantome', () => fermer(null)), automatique, confirmer);
-  boite.append(titre, corps, bilan, actions);
-  document.body.appendChild(boite);
-
-  // une place relue dans le gcode peut tomber hors de la marge utile (plateau changé, ancien gcode) :
-  // on la ramène dedans, une pièce hors marge ne s'imprime pas
-  if (donnees.source === 'gcode') for (const pl of places) serrer(pl);
-  else ranger();
-  maj();
+  if (source === 'aucune' || !toutesConnues) {
+    toast('Le gcode de cette plaque ne dit pas où les pièces étaient posées : le plateau a été rangé une première fois.');
+  }
+  boite.addEventListener('cancel', (e) => { e.preventDefault(); fermer(null); });
   boite.showModal();
+  taille();
+  observateur.observe(vue);
+  redessiner();
+  image();
+  return promesse;
 }

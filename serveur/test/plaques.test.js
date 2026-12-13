@@ -501,7 +501,7 @@ test('régénérer : la plaque entière est redécoupée, pas reprise telle quel
 
 // « Régénérer » avec un plateau rangé à la main : l'admin ouvre d'abord la vue d'agencement, déplace et
 // tourne les pièces, puis lance la découpe avec CET agencement-là.
-test('agencement : le plateau, l\'empreinte réelle de chaque pièce et les positions actuelles', async () => {
+test('agencement : le plateau, les pièces à charger en 3D et leurs positions actuelles', async () => {
   const c = commandeValidee('Olga Petrova');
   const devisId = db.prepare('SELECT devis_id FROM commandes WHERE id = ?').get(c).devis_id;
   const gz = db.prepare('SELECT gcode_chemin FROM devis WHERE id = ?').get(devisId).gcode_chemin;
@@ -514,17 +514,16 @@ test('agencement : le plateau, l\'empreinte réelle de chaque pièce et les posi
   const piece = db.prepare('SELECT id FROM devis_pieces WHERE devis_id = ?').get(devisId).id;
 
   const a = await plaques.agencement(p);
-  assert.deepEqual(a.plateau_mm, [250, 250]);
+  assert.deepEqual(a.plateau_mm, [250, 250, 260], 'hauteur comprise : une pièce basculée peut dépasser');
   assert.equal(a.marge_mm, 10, 'la marge qu\'Orca garde au bord du plateau (bordure, supports)');
-  assert.deepEqual(a.pieces.map((x) => [x.piece_id, x.nom, x.quantite, x.dims_mm]), [[piece, 'piece-1.stl', 2, [20, 10]]],
-    'les deux exemplaires sont une seule pièce, avec l\'encombrement du maillage orienté');
-  // empreinte du pavé de 20 x 10, relative au centre de sa boîte englobante : c'est ce point-là que le
-  // projet 3MF viendra poser sur la position choisie
-  assert.deepEqual(a.pieces[0].contour, [[-10, -5], [10, -5], [10, 5], [-10, 5]]);
-  // positions actuelles, relues dans le gcode ; la rotation repart de zéro (Orca ne tourne plus rien)
+  // le panneau charge le maillage lui-même (/pieces/:pieceId/stl) : il lui faut de quoi l'orienter comme
+  // le fera la découpe, et c'est lui qui en tire les empreintes au sol — elles changent à chaque bascule
+  assert.deepEqual(a.pieces.map((x) => [x.piece_id, x.nom, x.quantite, x.echelle, x.rotation_deg, x.bascule_deg]),
+    [[piece, 'piece-1.stl', 2, 1, 0, 0]], 'les deux exemplaires sont une seule pièce, avec l\'orientation du client');
+  // positions actuelles, relues dans le gcode ; l'orientation repart de zéro (Orca ne tourne plus rien)
   assert.equal(a.source, 'gcode');
-  assert.deepEqual(a.places, [{ piece_id: piece, exemplaire: 1, x: 100, y: 120, rot: 0 },
-    { piece_id: piece, exemplaire: 2, x: 140, y: 120, rot: 0 }]);
+  assert.deepEqual(a.places, [{ piece_id: piece, exemplaire: 1, x: 100, y: 120, rot: { x: 0, y: 0, z: 0 } },
+    { piece_id: piece, exemplaire: 2, x: 140, y: 120, rot: { x: 0, y: 0, z: 0 } }]);
 
   // gcode sans définitions d'objets : aucune position à montrer, c'est au panneau de ranger le plateau
   fs.writeFileSync(path.join(dossier, gz), zlib.gzipSync(GCODE));
@@ -543,19 +542,19 @@ test('régénérer avec un agencement : les places sont enregistrées sur le dev
   await attendre(() => plaque(p).statut === 'a_faire');
   const piece = db.prepare('SELECT id FROM devis_pieces WHERE devis_id = ?').get(devisId).id;
 
-  const r = await plaques.regenerer(p, [{ piece_id: piece, exemplaire: 2, x: 160.5, y: 70, rot: -90 },
-    { piece_id: piece, exemplaire: 1, x: 40, y: 200, rot: 45 }]);
+  const r = await plaques.regenerer(p, [{ piece_id: piece, exemplaire: 2, x: 160.5, y: 70, rot: { x: 0, y: 0, z: -90 } },
+    { piece_id: piece, exemplaire: 1, x: 40, y: 200, rot: { x: 90, y: 180, z: 45 } }]);
   assert.equal(r.agencement, true, 'le panneau doit pouvoir dire que le plateau n\'a pas été rangé par Orca');
   const neuve = db.prepare('SELECT * FROM lots WHERE reprise_de = ? ORDER BY id DESC').get(p);
   assert.equal(neuve.gcode_chemin, null, 'une vraie découpe, même si le contenu est identique');
   const interne = neuve.devis_reprise_id;
   const nouvellePiece = db.prepare('SELECT id FROM devis_pieces WHERE devis_id = ?').get(interne).id;
   // enregistrées dans l'ordre des exemplaires, pas dans celui où le panneau les a envoyées
-  assert.deepEqual(db.prepare('SELECT piece_id, exemplaire, pos_x_mm, pos_y_mm, rotation_deg FROM devis_places WHERE devis_id = ? ORDER BY exemplaire')
-    .all(interne).map((x) => ({ ...x })), [
-    { piece_id: nouvellePiece, exemplaire: 1, pos_x_mm: 40, pos_y_mm: 200, rotation_deg: 45 },
-    { piece_id: nouvellePiece, exemplaire: 2, pos_x_mm: 160.5, pos_y_mm: 70, rotation_deg: 270 }],
-  'un angle négatif est ramené dans [0, 360[');
+  assert.deepEqual(db.prepare(`SELECT piece_id, exemplaire, pos_x_mm, pos_y_mm, rotation_deg, bascule_x_deg, bascule_y_deg
+    FROM devis_places WHERE devis_id = ? ORDER BY exemplaire`).all(interne).map((x) => ({ ...x })), [
+    { piece_id: nouvellePiece, exemplaire: 1, pos_x_mm: 40, pos_y_mm: 200, rotation_deg: 45, bascule_x_deg: 90, bascule_y_deg: 180 },
+    { piece_id: nouvellePiece, exemplaire: 2, pos_x_mm: 160.5, pos_y_mm: 70, rotation_deg: 270, bascule_x_deg: 0, bascule_y_deg: 0 }],
+  'les deux bascules sont gardées — ce sont elles qui changent la face posée — et un angle négatif est ramené dans [0, 360[');
 
   // sans agencement : Orca range comme avant, rien n'est enregistré
   const sans = await plaques.regenerer(p);
@@ -571,7 +570,7 @@ test('régénérer : un agencement qui ne couvre pas exactement la plaque est re
   const [p] = plaques.creerPourCommande(c);
   await attendre(() => plaque(p).statut === 'a_faire');
   const piece = db.prepare('SELECT id FROM devis_pieces WHERE devis_id = ?').get(devisId).id;
-  const place = (sur) => ({ piece_id: piece, exemplaire: 1, x: 100, y: 100, rot: 0, ...sur });
+  const place = (sur) => ({ piece_id: piece, exemplaire: 1, x: 100, y: 100, rot: { x: 0, y: 0, z: 0 }, ...sur });
   const refus = async (liste, code) => assert.rejects(() => plaques.regenerer(p, liste), (e) => e.code === code, JSON.stringify(liste));
 
   // un exemplaire oublié ne serait pas découpé du tout ; un exemplaire en trop sortirait de nulle part
@@ -582,8 +581,81 @@ test('régénérer : un agencement qui ne couvre pas exactement la plaque est re
   await refus([place(), place({ exemplaire: 2, x: 400 })], 'hors_plateau');
   await refus([place(), place({ exemplaire: 2, y: -1 })], 'hors_plateau');
   await refus([place(), place({ exemplaire: 2, x: 'gauche' })], 'agencement_invalide');
+  await refus([place(), place({ exemplaire: 2, rot: { x: 0, z: 0 } })], 'agencement_invalide');
+  await refus([place(), place({ exemplaire: 2, rot: 90 })], 'agencement_invalide');
   await refus([place(), null], 'agencement_invalide');
   await refus('une place', 'agencement_invalide');
   // celui-là passe : les deux exemplaires, chacun une fois, sur le plateau
   assert.equal((await plaques.regenerer(p, [place(), place({ exemplaire: 2, x: 150 })])).agencement, true);
+});
+
+test('réimprimer des pièces en les posant soi-même : seules les pièces choisies, renumérotées', async () => {
+  const c = commandeValidee('Rémi Delaunay');
+  const devisId = db.prepare('SELECT devis_id FROM commandes WHERE id = ?').get(c).devis_id;
+  const gz = db.prepare('SELECT gcode_chemin FROM devis WHERE id = ?').get(devisId).gcode_chemin;
+  fs.writeFileSync(path.join(dossier, gz), zlib.gzipSync('; Orca\n'
+    + 'EXCLUDE_OBJECT_DEFINE NAME=piece-1.stl_id_0_copy_0 CENTER=100,120 POLYGON=[[90,110],[110,110],[110,130],[90,130]]\n'
+    + 'EXCLUDE_OBJECT_DEFINE NAME=piece-1.stl_id_1_copy_0 CENTER=140,120 POLYGON=[[130,110],[150,110],[150,130],[130,130]]\n'
+    + 'G90\n;LAYER_CHANGE\nG1 X10 Y10 E1\n'));
+  const [p] = plaques.creerPourCommande(c);
+  await attendre(() => plaque(p).statut === 'a_faire');
+  const piece = db.prepare('SELECT id FROM devis_pieces WHERE devis_id = ?').get(devisId).id;
+
+  // un seul des deux exemplaires est redemandé : sur la nouvelle plaque il devient l'exemplaire n° 1
+  const r = await plaques.refaire(p, ['piece-1.stl_id_1_copy_0'],
+    [{ piece_id: piece, exemplaire: 1, x: 70, y: 210, rot: { x: 90, y: 0, z: 30 } }]);
+  assert.equal(r.agencement, true);
+  assert.equal(r.pieces, 1);
+  const neuve = db.prepare('SELECT * FROM lots WHERE reprise_de = ? ORDER BY id DESC').get(p);
+  assert.equal(neuve.gcode_chemin, null, 'un agencement imposé force une vraie découpe');
+  const nouvellePiece = db.prepare('SELECT id, quantite FROM devis_pieces WHERE devis_id = ?').get(neuve.devis_reprise_id);
+  assert.equal(nouvellePiece.quantite, 1);
+  assert.deepEqual(db.prepare(`SELECT exemplaire, pos_x_mm, pos_y_mm, rotation_deg, bascule_x_deg, bascule_y_deg
+    FROM devis_places WHERE devis_id = ?`).all(neuve.devis_reprise_id).map((x) => ({ ...x })),
+  [{ exemplaire: 1, pos_x_mm: 70, pos_y_mm: 210, rotation_deg: 30, bascule_x_deg: 90, bascule_y_deg: 0 }]);
+
+  // une place pour un exemplaire qui n'a pas été coché : refusé, il ne serait découpé nulle part
+  await assert.rejects(() => plaques.refaire(p, ['piece-1.stl_id_1_copy_0'],
+    [{ piece_id: piece, exemplaire: 1, x: 70, y: 210, rot: { x: 0, y: 0, z: 0 } },
+      { piece_id: piece, exemplaire: 2, x: 120, y: 210, rot: { x: 0, y: 0, z: 0 } }]),
+  (e) => e.code === 'agencement_invalide');
+});
+
+test('supprimer une plaque de reprise : elle part avec son devis interne, l\'originale ne bouge pas', async () => {
+  const c = commandeValidee('Sonia Vaillant');
+  const [p] = plaques.creerPourCommande(c);
+  await attendre(() => plaque(p).statut === 'a_faire');
+  const r = await plaques.regenerer(p);
+  const neuve = db.prepare('SELECT * FROM lots WHERE reprise_de = ? ORDER BY id DESC').get(p);
+  const interne = neuve.devis_reprise_id;
+  assert.ok(db.prepare('SELECT count(*) n FROM lot_pieces WHERE lot_id = ?').get(neuve.id).n > 0);
+
+  // une plaque de commande n'est pas une reprise : elle se classe ou s'annule, elle ne s'efface pas
+  await assert.rejects(() => plaques.supprimer(p), (e) => e.code === 'pas_une_reprise');
+
+  assert.deepEqual(await plaques.supprimer(neuve.id), { supprimee: r.reprise });
+  assert.equal(db.prepare('SELECT count(*) n FROM lots WHERE id = ?').get(neuve.id).n, 0);
+  assert.equal(db.prepare('SELECT count(*) n FROM lot_pieces WHERE lot_id = ?').get(neuve.id).n, 0,
+    'les pièces du lot suivent la plaque (ON DELETE CASCADE)');
+  assert.equal(db.prepare('SELECT count(*) n FROM devis WHERE id = ?').get(interne).n, 0,
+    'le devis interne ne servait qu\'à elle');
+  assert.equal(db.prepare('SELECT count(*) n FROM devis_places WHERE devis_id = ?').get(interne).n, 0);
+  assert.equal(plaque(p).statut, 'a_faire', 'la plaque d\'origine, elle, est intacte');
+  await assert.rejects(() => plaques.supprimer(neuve.id), (e) => e.code === 'plaque_inconnue');
+});
+
+test('supprimer : refusé dès que la plaque est partie à l\'impression, ou qu\'une autre en est issue', async () => {
+  const c = commandeValidee('Tomas Oliveira');
+  const [p] = plaques.creerPourCommande(c);
+  await attendre(() => plaque(p).statut === 'a_faire');
+  const premiere = db.prepare('SELECT * FROM lots WHERE reprise_de = ? ORDER BY id DESC')
+    .get((await plaques.regenerer(p), p));
+  // une reprise de la reprise : effacer la première laisserait la seconde pointer dans le vide
+  await attendre(() => plaque(premiere.id).statut === 'a_faire');
+  await plaques.regenerer(premiere.id);
+  await assert.rejects(() => plaques.supprimer(premiere.id), (e) => e.code === 'reprise_en_cours');
+
+  const derniere = db.prepare('SELECT * FROM lots WHERE reprise_de = ? ORDER BY id DESC').get(premiere.id);
+  db.prepare("UPDATE lots SET statut = 'imprimee' WHERE id = ?").run(derniere.id);
+  await assert.rejects(() => plaques.supprimer(derniere.id), (e) => e.code === 'statut_incompatible');
 });

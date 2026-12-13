@@ -39,23 +39,29 @@ function lire3mf(f) {
   for (const m of modele.matchAll(/<object id="(\d+)"[^>]*>(.*?)<\/object>/g)) {
     const xs = [...m[2].matchAll(/<vertex x="([-\d.e]+)"/g)].map((v) => Number(v[1]));
     const ys = [...m[2].matchAll(/ y="([-\d.e]+)"/g)].map((v) => Number(v[1]));
+    const zs = [...m[2].matchAll(/ z="([-\d.e]+)"/g)].map((v) => Number(v[1]));
+    // sommets du maillage : la matrice de l'exemplaire les tourne et les pose sur le plateau
     objets[m[1]] = { largeur: Math.max(...xs) - Math.min(...xs),
-      // centre de l'empreinte du maillage : la matrice de l'exemplaire l'amènera sur le plateau
-      centre: [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2] };
+      sommets: xs.map((x, k) => [x, ys[k], zs[k]]) };
   }
   for (const m of config.matchAll(/<object id="(\d+)">(.*?)<\/object>/g)) {
     const meta = Object.fromEntries([...m[2].matchAll(/<metadata key="([^"]+)" value="([^"]*)"\/>/g)].map((v) => [v[1], v[2]]));
     Object.assign(objets[m[1]], { nom: meta.name, brim: meta.brim_type });
   }
   // place de chaque exemplaire : le vrai Orca applique la matrice du build item (12 nombres, matrice 4 x 3
-  // en vecteur-ligne). Ici on l'applique juste au centre du maillage, de quoi vérifier qu'un agencement
-  // imposé arrive bien jusqu'au plateau.
+  // en vecteur-ligne). Ici on l'applique a tous les sommets, de quoi verifier qu'un agencement impose
+  // arrive bien jusqu'au plateau — position, orientation et hauteur comprises.
   return [...modele.matchAll(/<item objectid="(\d+)" transform="([^"]*)"/g)].map((m) => {
     const o = objets[m[1]];
     const t = m[2].split(' ').map(Number);
-    const [cx, cy] = o.centre;
-    return { ...o, x: cx * t[0] + cy * t[3] + t[9], y: cx * t[1] + cy * t[4] + t[10],
-      rot: Math.round((Math.atan2(t[1], t[0]) * 180) / Math.PI) };
+    const pose = o.sommets.map(([x, y, z]) => [0, 1, 2].map((d) => x * t[d] + y * t[3 + d] + z * t[6 + d] + t[9 + d]));
+    const borne = (d, f) => f(...pose.map((p) => p[d]));
+    const milieu = (d) => (borne(d, Math.min) + borne(d, Math.max)) / 2;
+    // angles relus dans la matrice, dans l'ordre X, Y, Z de src/stl.js
+    return { ...o, x: milieu(0), y: milieu(1), bas: borne(2, Math.min),
+      hauteur: borne(2, Math.max) - borne(2, Math.min),
+      rot: [Math.atan2(t[5], t[8]), Math.asin(-t[2]), Math.atan2(t[1], t[0])]
+        .map((a) => Math.round((a * 180) / Math.PI)) };
   });
 }
 const projet = entrees.find((f) => f.endsWith('.3mf'));
@@ -103,9 +109,9 @@ noms.forEach((nom, i) => {
   const place = exemplaires?.[i];
   const x = range || !place ? 30 + (i % 8) * 25 : Math.round(place.x * 100) / 100;
   const y = range || !place ? 30 + Math.floor(i / 8) * 25 : Math.round(place.y * 100) / 100;
-  // rotation imposée reportée telle quelle : le test vérifie que la matrice du 3MF l'a bien portee
+  // orientation et hauteur reportees telles quelles : le test verifie que la matrice du 3MF les a portees
   g += `EXCLUDE_OBJECT_DEFINE NAME=${nom}_id_${i}_copy_0 CENTER=${x},${y} POLYGON=[[${x - 10},${y - 10}],[${x + 10},${y - 10}],[${x + 10},${y + 10}],[${x - 10},${y + 10}]]`
-    + `${!range && place ? ` ROT=${place.rot}` : ''}\n`;
+    + `${!range && place ? ` ROT=${place.rot.join('/')} BAS=${Math.round(place.bas * 100) / 100} HAUT=${Math.round(place.hauteur * 100) / 100}` : ''}\n`;
 });
 g += 'G90\nM83\n';
 for (let c = 1; c <= couches; c++) {

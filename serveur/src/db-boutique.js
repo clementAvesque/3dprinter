@@ -280,9 +280,11 @@ function schemaBoutique(db) {
   ajouterColonne('devis_pieces', 'bascule_deg', 'REAL NOT NULL DEFAULT 0');
 
   // Agencement imposé à la main (panneau admin, « Régénérer ») : une place par exemplaire posé sur le
-  // plateau, en coordonnées du plateau (millimètres, origine au coin avant gauche) et en degrés pour la
-  // rotation à plat. Présente seulement pour les devis internes de reprise dont l'admin a rangé le plateau
-  // lui-même ; sans elle, Orca range comme d'habitude (voir src/orca.js et src/plaques.js).
+  // plateau — position en millimètres dans les coordonnées du plateau (origine au coin avant gauche) et
+  // orientation en trois angles appliqués dans l'ordre X, Y, Z (voir src/stl.js, rotation()). Les angles X
+  // et Y choisissent la face posée, donc les supports ; Z ne fait que tourner la pièce à plat.
+  // Présente seulement pour les devis internes de reprise dont l'admin a rangé le plateau lui-même ; sans
+  // elle, Orca range et oriente comme d'habitude (voir src/orca.js et src/plaques.js).
   db.exec(`
     CREATE TABLE IF NOT EXISTS devis_places (
       devis_id      INTEGER NOT NULL REFERENCES devis(id) ON DELETE CASCADE,
@@ -290,10 +292,13 @@ function schemaBoutique(db) {
       exemplaire    INTEGER NOT NULL,                          -- 1..quantite de la pièce
       pos_x_mm      REAL NOT NULL,
       pos_y_mm      REAL NOT NULL,
-      rotation_deg  REAL NOT NULL DEFAULT 0,
+      rotation_deg  REAL NOT NULL DEFAULT 0,                   -- autour de Z : à plat
       PRIMARY KEY (piece_id, exemplaire)
     );
     CREATE INDEX IF NOT EXISTS devis_places_devis ON devis_places(devis_id);`);
+  // bascules ajoutées avec la vue 3D : ce sont elles qui changent vraiment la pièce imprimée
+  ajouterColonne('devis_places', 'bascule_x_deg', 'REAL NOT NULL DEFAULT 0');
+  ajouterColonne('devis_places', 'bascule_y_deg', 'REAL NOT NULL DEFAULT 0');
 
   ajouterColonne('commandes', 'cgv_version', 'TEXT');
   ajouterColonne('commandes', 'cgv_acceptees_le', 'INTEGER');

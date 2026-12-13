@@ -47,7 +47,8 @@ function creerDecoupeur({ config, db, calculerPrix, quandEchec }) {
     pieces: db.prepare(`SELECT p.id, p.quantite, p.echelle, p.rotation_deg, p.bascule_deg, f.chemin, f.nom_origine
       FROM devis_pieces p JOIN fichiers_stl f ON f.id = p.fichier_id WHERE p.devis_id = ? ORDER BY p.id`),
     // agencement imposé à la main (voir plaques.js) : une place par exemplaire, dans l'ordre des exemplaires
-    places: db.prepare('SELECT piece_id, exemplaire, pos_x_mm, pos_y_mm, rotation_deg FROM devis_places WHERE devis_id = ? ORDER BY piece_id, exemplaire'),
+    places: db.prepare(`SELECT piece_id, exemplaire, pos_x_mm, pos_y_mm, rotation_deg, bascule_x_deg, bascule_y_deg
+      FROM devis_places WHERE devis_id = ? ORDER BY piece_id, exemplaire`),
     imprimante: db.prepare('SELECT * FROM imprimantes WHERE id = ?'),
     pret: db.prepare(`UPDATE devis SET statut = 'pret', erreur = NULL, gcode_chemin = ?, poids_g = ?, duree_s = ?, nb_couches = ?,
       prix_matiere_cts = ?, livraison_cts = ?, decoupe_le = ? WHERE id = ?`),
@@ -109,7 +110,9 @@ function creerDecoupeur({ config, db, calculerPrix, quandEchec }) {
       const places = new Map();
       for (const pl of q.places.all(devis.id)) {
         if (!places.has(pl.piece_id)) places.set(pl.piece_id, []);
-        places.get(pl.piece_id).push({ x: pl.pos_x_mm, y: pl.pos_y_mm, rot: pl.rotation_deg });
+        // x, y : position sur le plateau ; les trois angles sont l'orientation (src/stl.js, rotation())
+        places.get(pl.piece_id).push({ x: pl.pos_x_mm, y: pl.pos_y_mm,
+          rot: { x: pl.bascule_x_deg, y: pl.bascule_y_deg, z: pl.rotation_deg } });
       }
 
       const pieces = [];

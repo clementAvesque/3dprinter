@@ -97,15 +97,18 @@ test('agencement imposé : les pièces sont découpées là où le panneau les a
   const creerDevis = () => {
     const id = Number(db.prepare(`INSERT INTO devis (client_id, imprimante_id, remplissage_pct, couches_surface, proprete_mm, statut, cree_le, reprise)
       VALUES (?, 'kobra-1', 15, 3, 0.2, 'attente', ?, 1)`).run(client, now).lastInsertRowid);
-    const piece = Number(db.prepare('INSERT INTO devis_pieces (devis_id, fichier_id, quantite, echelle) VALUES (?, ?, 2, 1)').run(id, f).lastInsertRowid);
+    const piece = Number(db.prepare('INSERT INTO devis_pieces (devis_id, fichier_id, quantite, echelle) VALUES (?, ?, 3, 1)').run(id, f).lastInsertRowid);
     return { id, piece };
   };
   const range = creerDevis();
   const impose = creerDevis();
-  for (const [exemplaire, x, y, rot] of [[1, 60, 180, 0], [2, 190.5, 42.25, 90]]) {
-    db.prepare('INSERT INTO devis_places (devis_id, piece_id, exemplaire, pos_x_mm, pos_y_mm, rotation_deg) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(impose.id, impose.piece, exemplaire, x, y, rot);
+  // le 3e exemplaire est BASCULÉ : couché sur le flanc, c'est la seule des trois places qui change la pièce
+  // imprimée (sa hauteur, ses porte-à-faux, ses supports) — tourner à plat ne change rien au gcode
+  for (const [exemplaire, x, y, bx, bz] of [[1, 60, 180, 0, 0], [2, 190.5, 42.25, 0, 90], [3, 120, 120, 90, 0]]) {
+    db.prepare(`INSERT INTO devis_places (devis_id, piece_id, exemplaire, pos_x_mm, pos_y_mm, rotation_deg, bascule_x_deg, bascule_y_deg)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 0)`).run(impose.id, impose.piece, exemplaire, x, y, bz, bx);
   }
+
 
   const config = { donnees: dossier, orca: { commande: [process.execPath, path.join(__dirname, 'faux-orca.js')],
     profils: path.join(__dirname, '..', 'orca'), delaiMs: 60e3, intervalleMs: 50 } };
@@ -118,14 +121,22 @@ test('agencement imposé : les pièces sont découpées là où le panneau les a
   assert.equal(devis(impose.id).statut, 'pret', devis(impose.id).erreur);
   assert.equal(devis(range.id).statut, 'pret', devis(range.id).erreur);
 
-  // objets du gcode, comme les relit src/plaques.js
+  // objets du gcode, comme les relit src/plaques.js ; le faux Orca y ajoute l'orientation et la hauteur
+  // qu'il a lues dans la matrice du 3MF, ce que le vrai gcode ne rend pas mais qui se voit à l'impression
   const objets = (id) => [...zlib.gunzipSync(fs.readFileSync(path.join(dossier, devis(id).gcode_chemin))).toString()
-    .matchAll(/^EXCLUDE_OBJECT_DEFINE NAME=(\S+) CENTER=([-\d.]+),([-\d.]+).*?(?: ROT=(-?\d+))?$/gm)]
-    .map((m) => ({ nom: m[1], x: Number(m[2]), y: Number(m[3]), rot: Number(m[4] || 0) }));
+    .matchAll(/^EXCLUDE_OBJECT_DEFINE NAME=(\S+) CENTER=([-\d.]+),([-\d.]+).*?(?: ROT=(\S+) BAS=([-\d.]+) HAUT=([-\d.]+))?$/gm)]
+    .map((m) => ({ nom: m[1], x: Number(m[2]), y: Number(m[3]), rot: m[4] || '0/0/0',
+      bas: Number(m[5] || 0), haut: Number(m[6] || 0) }));
 
-  assert.deepEqual(objets(impose.id).map((o) => [o.x, o.y, o.rot]), [[60, 180, 0], [190.5, 42.25, 90]],
-    'chaque exemplaire est posé sur la place choisie, rotation à plat comprise');
-  assert.deepEqual(objets(range.id).map((o) => [o.x, o.y]), [[30, 30], [55, 30]],
+  assert.deepEqual(objets(impose.id).map((o) => [o.x, o.y, o.rot]),
+    [[60, 180, '0/0/0'], [190.5, 42.25, '0/0/90'], [120, 120, '90/0/0']],
+    'chaque exemplaire est posé sur la place choisie, orientation comprise');
+  assert.deepEqual(objets(impose.id).map((o) => o.haut), [5, 5, 10],
+    'la bascule change la face posée, donc la hauteur imprimée (20 x 10 x 5 couché sur le flanc) ; '
+    + 'la rotation à plat, elle, ne change rien');
+  assert.deepEqual(objets(impose.id).map((o) => o.bas), [0, 0, 0],
+    'une pièce basculée est reposée sur le plateau, elle ne flotte pas et ne passe pas dessous');
+  assert.deepEqual(objets(range.id).map((o) => [o.x, o.y]), [[30, 30], [55, 30], [80, 30]],
     'sans agencement, Orca range le plateau comme avant');
 
   db.close();

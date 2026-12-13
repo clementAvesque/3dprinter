@@ -6,7 +6,7 @@
 // Format suivi : celui qu'écrivent Bambu Studio / Orca (3D/3dmodel.model pour les maillages,
 // Metadata/model_settings.config pour les noms et réglages par pièce). Le zip est écrit sans compression.
 
-const { lire } = require('./stl');
+const { lire, rotation, boiteOrientee } = require('./stl');
 
 // ---------------------------------------------------------------- zip (méthode « stored »)
 
@@ -80,16 +80,10 @@ function maillage(buf) {
   const index = new Map();
   const sommets = [], triangles = [];
   const f = (v) => String(Math.fround(v));
-  // boite englobante en x, y : son centre est le point qu'un agencement impose vient poser sur le plateau
-  let xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity;
   for (let i = 0; i < n; i++) {
     const t = [];
     for (let k = 0; k < 3; k++) {
       const [x, y, z] = sommet(i, k);
-      if (x < xmin) xmin = x;
-      if (x > xmax) xmax = x;
-      if (y < ymin) ymin = y;
-      if (y > ymax) ymax = y;
       const cle = `${f(x)} ${f(y)} ${f(z)}`;
       let j = index.get(cle);
       if (j === undefined) {
@@ -102,48 +96,48 @@ function maillage(buf) {
     // triangle dégénéré (deux sommets confondus) : ignoré, comme le ferait Orca
     if (t[0] !== t[1] && t[1] !== t[2] && t[0] !== t[2]) triangles.push(`<triangle v1="${t[0]}" v2="${t[1]}" v3="${t[2]}"/>`);
   }
-  return { vertices: sommets.join(''), triangles: triangles.join(''),
-    centre: [(xmin + xmax) / 2, (ymin + ymax) / 2] };
+  return { vertices: sommets.join(''), triangles: triangles.join('') };
 }
 
 const attr = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 // Matrice de placement d'un exemplaire, au format 3MF : 12 nombres, matrice 4 x 3 lue comme un
-// vecteur-ligne (les trois premiers triplets sont les images de x, y, z ; le dernier, la translation).
+// vecteur-ligne — les trois premiers triplets sont les images de x, y et z (donc les COLONNES de la
+// matrice de rotation), le dernier est la translation.
 // Sans place : l'identité, Orca range comme il l'entend.
-// Avec place : rotation à plat de « rot » degrés autour du centre de l'empreinte, puis ce centre posé
-// sur (x, y) du plateau. Les coordonnées du plateau sont celles d'Orca (origine au coin avant gauche,
-// comme printable_area dans le profil machine) : ce sont aussi celles que le gcode rend dans
-// EXCLUDE_OBJECT_DEFINE CENTER=, donc ce qu'on impose ici est ce qu'on relira.
-// Z laissé à 0 : la pièce est déjà posée sur le plateau (tournerStl la repose après une bascule).
-function matrice(place, centre) {
+//
+// Avec place : la pièce est tournée par les trois angles choisis dans le panneau (src/stl.js, rotation()),
+// puis posée — centre de son empreinte sur (x, y), point le plus bas sur le plateau. Ce dernier point
+// compte autant que le reste : basculée, une pièce passerait sous le plateau, et c'est bien la bascule
+// qui décide de la face posée, donc des supports à retirer.
+//
+// Les coordonnées du plateau sont celles d'Orca (origine au coin avant gauche, comme printable_area dans
+// le profil machine) : ce sont aussi celles que le gcode rend dans EXCLUDE_OBJECT_DEFINE CENTER=, donc ce
+// qu'on impose ici est ce qu'on relira.
+function matrice(place, stl) {
   if (!place) return '1 0 0 0 1 0 0 0 1 0 0 0';
-  const a = ((place.rot || 0) * Math.PI) / 180;
-  const c = Math.cos(a), s = Math.sin(a);
-  const [cx, cy] = centre;
-  // translation = (x, y) - R . centre : la rotation tourne la pièce autour de son centre, pas de l'origine
-  const tx = place.x - (cx * c - cy * s);
-  const ty = place.y - (cx * s + cy * c);
+  const R = rotation(place.rot);          // place.x / place.y sont la POSITION, place.rot l'orientation
+  const { min, max } = boiteOrientee(stl, R);
+  const t = [place.x - (min[0] + max[0]) / 2, place.y - (min[1] + max[1]) / 2, -min[2]];
   const n = (v) => String(Math.round(v * 1e6) / 1e6);
-  return [c, s, 0, -s, c, 0, 0, 0, 1, tx, ty, 0].map(n).join(' ');
+  return [R[0][0], R[1][0], R[2][0], R[0][1], R[1][1], R[2][1], R[0][2], R[1][2], R[2][2], ...t].map(n).join(' ');
 }
 
 // objets : [{ nom: 'piece-1.stl', stl: Buffer, quantite: 2, reglages: { brim_type: 'no_brim' },
-//             places: [{ x, y, rot }] }]
+//             places: [{ x, y, rot: { x, y, z } }] }]
 // Un objet par EXEMPLAIRE, comme quand Orca reçoit le même STL plusieurs fois : des copies d'un même objet
 // n'auraient qu'une seule étiquette dans le gcode (EXCLUDE_OBJECT_DEFINE), et la validation pièce par pièce
 // des plaques (src/plaques.js) ne les distinguerait plus.
 //
 // Sans « places », les positions sont provisoires : la découpe range le plateau (--arrange 1).
-// Avec « places », une place par exemplaire impose où il est posé : le centre de l'empreinte de la pièce
-// (boîte englobante en x, y) vient sur (x, y) du plateau, après une rotation à plat de « rot » degrés
-// autour de ce centre. L'appelant coupe alors le rangement d'Orca (--arrange 0, voir orca-noyau.js) :
-// sans ça Orca déplacerait tout et la matrice ne servirait à rien.
+// Avec « places », une place par exemplaire impose où il est posé ET comment il est tourné (voir
+// matrice()). L'appelant coupe alors le rangement d'Orca (--arrange 0, voir orca-noyau.js) : sans ça Orca
+// déplacerait tout, et il se permettrait même de retourner les pièces — la matrice ne servirait à rien.
 function creer3mf(objets) {
   const modeles = [], items = [], configs = [];
   let id = 0;
   for (const o of objets) {
-    const { vertices, triangles, centre } = maillage(o.stl);
+    const { vertices, triangles } = maillage(o.stl);
     const mesh = `<mesh><vertices>${vertices}</vertices><triangles>${triangles}</triangles></mesh>`;
     const reglages = Object.entries({ name: o.nom, extruder: '1', ...(o.reglages || {}) })
       .map(([k, v]) => `<metadata key="${attr(k)}" value="${attr(v)}"/>`).join('');
@@ -152,7 +146,7 @@ function creer3mf(objets) {
     for (let k = 0; k < exemplaires; k++) {
       id++;
       modeles.push(`<object id="${id}" type="model">${mesh}</object>`);
-      items.push(`<item objectid="${id}" transform="${matrice(places?.[k], centre)}" printable="1"/>`);
+      items.push(`<item objectid="${id}" transform="${matrice(places?.[k], o.stl)}" printable="1"/>`);
       configs.push(`<object id="${id}">${reglages}<part id="1" subtype="normal_part"><metadata key="name" value="${attr(o.nom)}"/></part></object>`);
     }
   }

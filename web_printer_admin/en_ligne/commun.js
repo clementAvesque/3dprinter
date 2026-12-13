@@ -33,6 +33,8 @@ const MESSAGES = {
   envoi_impossible: 'Le fichier de la plaque n\'a pas pu être renvoyé à l\'imprimante.',
   // agencement du plateau posé à la main (agencement.js) : le panneau ne devrait jamais laisser partir
   // un agencement bancal, ces messages disent quand même ce que le serveur a refusé
+  pas_une_reprise: 'Seule une plaque de reprise peut être effacée : une plaque de commande se classe ou s\'annule.',
+  reprise_en_cours: 'Une autre plaque est issue de celle-ci : efface-la d\'abord.',
   agencement_invalide: 'Agencement du plateau refusé par le serveur : recharge la page et recommence.',
   agencement_incomplet: 'Agencement incomplet : il manque la place d\'un exemplaire.',
   hors_plateau: 'Une pièce est posée hors du plateau.',

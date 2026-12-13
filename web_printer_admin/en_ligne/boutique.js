@@ -334,11 +334,18 @@ function listeAReimprimer(p, o) {
   const bouton = document.createElement('button');
   bouton.type = 'button';
   bouton.className = 'primaire';
+  // Dernière étape : poser les pièces choisies sur le plateau. Le rangement d'Orca place parfois une pièce
+  // de telle façon que ses supports deviennent pénibles à retirer ; c'est là qu'on la déplace et surtout
+  // qu'on choisit la face qu'elle aura sur le plateau. « Laisser Orca ranger » régénère sans rien imposer.
   bouton.onclick = async () => {
     bouton.disabled = true;
-    const r = await api('POST', B(`/plaques/${p.id}/refaire`), { objets: [...coches] });
+    const choix = await ouvrirAgencement(p, o.objets.filter((ob) => coches.has(ob.nom)));
+    if (!choix) { bouton.disabled = false; return; }            // annulé : rien n'a bougé
+    const r = await api('POST', B(`/plaques/${p.id}/refaire`),
+      { objets: [...coches], ...(choix.automatique ? {} : { agencement: choix.agencement }) });
     if (!r.ok) { bouton.disabled = false; return toast(texteErreur(r.json), true); }
-    const suite = r.json.decoupe === false ? 'gcode d\'origine repris, prête à imprimer' : 'découpe en cours';
+    const suite = r.json.decoupe === false ? 'gcode d\'origine repris, prête à imprimer'
+      : `découpe en cours, ${r.json.agencement ? 'pièces posées à la main' : 'plateau rangé par Orca'}`;
     toast(`Nouvelle plaque ${r.json.reprise} : ${r.json.pieces} pièce${r.json.pieces > 1 ? 's' : ''}, ${suite}.`);
     await chargerPlaques();
   };
@@ -358,9 +365,28 @@ function listeAReimprimer(p, o) {
     bilan.textContent = plateau.vide
       ? `${pieces} choisie${n > 1 ? 's' : ''} — ce gcode ne dit pas où elles sont posées sur le plateau.`
       : `${pieces} en bleu sur le plateau ; clique une pièce pour l'ajouter ou l'enlever.`;
-    bouton.textContent = `Régénérer une plaque avec ${n} pièce${n > 1 ? 's' : ''}`;
+    bouton.textContent = `Poser sur le plateau et régénérer (${n} pièce${n > 1 ? 's' : ''})…`;
   }
   maj();
+  if (!o.objets.length) {
+    // gcode sans définitions d'objets (ancien gcode) : impossible de choisir pièce par pièce, mais la
+    // plaque entière reste régénérable — sinon le déplacement du bouton fermerait la seule porte
+    const tout = document.createElement('button');
+    tout.type = 'button';
+    tout.className = 'primaire';
+    tout.textContent = 'Poser sur le plateau et régénérer toute la plaque…';
+    tout.onclick = async () => {
+      tout.disabled = true;
+      const choix = await ouvrirAgencement(p);
+      if (!choix) { tout.disabled = false; return; }
+      const r = await api('POST', B(`/plaques/${p.id}/regenerer`), choix.automatique ? {} : { agencement: choix.agencement });
+      if (!r.ok) { tout.disabled = false; return toast(texteErreur(r.json), true); }
+      toast(`Nouvelle plaque ${r.json.reprise} : ${r.json.pieces} pièce${r.json.pieces > 1 ? 's' : ''}, `
+        + `${r.json.agencement ? 'posées à la main' : 'rangées par Orca'}, découpe en cours.`);
+      await chargerPlaques();
+    };
+    return [liste, vue, tout];
+  }
   return [liste, vue, bouton];
 }
 
@@ -429,20 +455,16 @@ async function chargerPlaques() {
         await agirPlaque(p, 'classer', `Plaque ${p.numero} classée sans impression`);
       });
     }
-    // Même plateau, redécoupé par Orca avec les réglages actuels du serveur : après un changement de
-    // profil, ou pour obtenir un autre rangement du plateau. Une plaque de plus ; celle-ci ne bouge pas.
-    //
-    // On passe d'abord par la vue d'agencement : le rangement d'Orca place parfois une pièce de telle
-    // façon que ses supports deviennent pénibles à retirer, et c'est là qu'on la déplace ou qu'on la
-    // tourne. « Laisser Orca ranger » régénère sans rien imposer, comme avant cette vue.
-    if (p.statut !== 'annulee') {
-      bouton('Régénérer…', 'fantome', async () => {
-        const choix = await ouvrirAgencement(p);
-        if (!choix) return;                          // annulé : rien n'a bougé
-        const r = await api('POST', B(`/plaques/${p.id}/regenerer`), choix.automatique ? {} : { agencement: choix.agencement });
+    // Plaque de reprise effacée : ce n'est qu'un essai de l'atelier (un plateau mal posé, un agencement
+    // raté), pas la trace d'une commande. Une plaque de commande, elle, se classe ou s'annule mais reste.
+    if (p.reprise_de && ['a_envoyer', 'a_faire', 'annulee'].includes(p.statut)) {
+      bouton('Supprimer', 'fantome', async () => {
+        if (!confirm(`Effacer la plaque ${p.numero} de la base ?\n\nC'est une reprise de ${p.reprise_de} : `
+          + 'ses pièces ne sont pas perdues, elles restent sur la plaque d\'origine. Le gcode déjà découpé '
+          + 'pour elle est supprimé, et c\'est sans retour.')) return;
+        const r = await api('DELETE', B(`/plaques/${p.id}`));
         if (!r.ok) { toast(texteErreur(r.json), true); return; }
-        toast(`Nouvelle plaque ${r.json.reprise} : ${r.json.pieces} pièce${r.json.pieces > 1 ? 's' : ''}, `
-          + `${r.json.agencement ? 'plateau rangé à la main' : 'plateau rangé par Orca'}, découpe en cours.`);
+        toast(`Plaque ${r.json.supprimee} effacée.`);
         await chargerPlaques();
       });
     }

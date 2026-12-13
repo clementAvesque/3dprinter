@@ -464,28 +464,16 @@ dialog .objet-ligne input { width: 16px; height: 16px; accent-color: var(--ok); 
 
 /* agencement du plateau avant une régénération : pièces déplaçables et orientables (agencement.js) */
 dialog.agencement { width: min(1100px, calc(100vw - 32px)); }
-.agencement-svg { touch-action: none; cursor: default; }
-.agencement-svg .plateau-limite { fill: none; stroke: var(--border); stroke-width: 0.8; stroke-dasharray: 4 3; }
-.objet-pose { cursor: grab; }
-.objet-pose polygon { fill: color-mix(in srgb, var(--accent) 30%, transparent); stroke: var(--accent); stroke-width: 1; }
-.objet-pose:hover polygon { fill: color-mix(in srgb, var(--accent) 45%, transparent); }
-.objet-pose.choisie polygon { fill: color-mix(in srgb, var(--accent) 55%, transparent); stroke-width: 1.6; }
-.objet-pose.genee polygon { fill: color-mix(in srgb, var(--danger) 40%, transparent); stroke: var(--danger); }
-.objet-pose:focus-visible { outline: none; }
-.objet-pose:focus-visible polygon { stroke: var(--text); stroke-width: 1.6; }
-/* poignée de rotation : visible seulement sur la pièce choisie ou survolée, sinon le plateau est illisible */
-.objet-tige { stroke: var(--accent); stroke-width: 0.7; opacity: 0; }
-.objet-poignee { fill: var(--card); stroke: var(--accent); stroke-width: 1; opacity: 0; cursor: crosshair; }
-.objet-pose:hover .objet-tige, .objet-pose:hover .objet-poignee,
-.objet-pose.choisie .objet-tige, .objet-pose.choisie .objet-poignee { opacity: 1; }
-.agencement-outils { flex-wrap: wrap; align-items: center; gap: 8px; }
-.agencement-angle { display: flex; align-items: center; gap: 6px; font-size: 13px; }
-.agencement-angle input { width: 72px; }
-.agencement-ligne { display: flex; width: 100%; text-align: left; gap: 8px; align-items: center; background: none;
-  border: 1px solid transparent; border-radius: 8px; padding: 4px 6px; }
-.agencement-ligne.choisie { border-color: var(--accent); background: var(--input); }
-.agencement-ligne.genee { border-color: var(--danger); }
-.agencement-pos { margin-left: auto; white-space: nowrap; }
+.agencement-aide { color: var(--muted); font-size: 13px; margin: 0; }
+/* le plateau prend la place qu'il peut : c'est la vue, pas les boutons, qu'on regarde */
+.agencement-vue { position: relative; width: 100%; height: min(58vh, 520px); border: 1px solid var(--border);
+  border-radius: 8px; overflow: hidden; background: var(--input); touch-action: none; }
+.agencement-vue canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+.agencement-outils { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+.agencement-outils button.actif { border-color: var(--accent); color: var(--accent); }
+.agencement-pos { margin-right: auto; color: var(--muted); }
+.agencement-ligne { margin: 0; font-size: 13px; color: var(--muted); }
+.agencement-ligne.mauvais { color: var(--danger); }
 
 
 /* ----- page vidéos ----- */
