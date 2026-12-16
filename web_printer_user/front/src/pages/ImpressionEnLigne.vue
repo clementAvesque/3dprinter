@@ -11,6 +11,7 @@
 // Chiffres repris de serveur/src/config.js : prixGrammeCts, stlMaxOctets, validationJours,
 // objectifEnvoiJours, envoiJours, stlConservationJours, stlCommandeConservationJours. Volume et réglages
 // machine : serveur/orca/kobra3. Si l'un d'eux change, cette page change avec lui.
+import AppelAtelier from '../components/AppelAtelier.vue';
 </script>
 
 <template>
@@ -125,6 +126,9 @@
             chaque étape jusqu'au numéro de suivi du colis.
           </p>
         </section>
+
+        <AppelAtelier titre="Ces étapes, tu peux les faire maintenant"
+                      texte="Déposer un fichier et le placer sur le plateau ne demande pas de compte : tu t'arrêtes avant la découpe si tu veux seulement voir." />
 
         <section id="delais">
           <p class="etiquette">§ 03</p>

@@ -203,7 +203,7 @@
       <p>Même floue. Deux phrases sur ce que l'objet devrait faire suffisent pour savoir si c'est faisable et par où commencer.</p>
       <div class="appels">
         <a href="mailto:contact@printable-3d.fr?subject=Projet%20IoT" class="appel">Écrire à contact@printable-3d.fr</a>
-        <RouterLink to="/" class="appel discrete">Juste une pièce à imprimer ?</RouterLink>
+        <RouterLink to="/atelier" class="appel discrete">Juste une pièce à imprimer ?</RouterLink>
       </div>
     </section>
   </main>

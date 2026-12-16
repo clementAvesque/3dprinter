@@ -10,6 +10,7 @@
 //
 // Mise en page des pages guides : fil d'Ariane, fiche technique en tête, sommaire à gauche et sections
 // numérotées à droite (voir src/style.css).
+import AppelAtelier from '../components/AppelAtelier.vue';
 </script>
 
 <template>
@@ -157,6 +158,9 @@
             tombe dans la tranche « 251 à 500 g ».
           </p>
         </section>
+
+        <AppelAtelier titre="Ces exemples ne sont pas le tien"
+                      texte="La découpe donne le poids réel de ta pièce, pas un ordre de grandeur — et le devis ne coûte rien." />
 
         <section id="tva">
           <p class="etiquette">§ 06</p>

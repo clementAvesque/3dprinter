@@ -8,6 +8,7 @@
 //
 // L'emplacement de photo reste vide tant qu'il n'y a pas de photo (components/Photo.vue).
 import Photo from '../components/Photo.vue';
+import AppelAtelier from '../components/AppelAtelier.vue';
 </script>
 
 <template>
@@ -126,6 +127,9 @@ import Photo from '../components/Photo.vue';
           </div>
           <Photo nom="pla" />
         </section>
+
+        <AppelAtelier titre="Ta pièce tient-elle en PLA ?"
+                      texte="Le plus court est de la poser sur le plateau : poids, durée et prix arrivent avec la découpe." />
 
         <section id="alimentaire">
           <p class="etiquette">§ 04</p>

@@ -14,6 +14,7 @@
 // FAQPage lues par les moteurs doivent dire mot pour mot la même chose (donnees-structurees.js).
 import { QUESTIONS } from '../contenu/questions.js';
 import HeroImpression from '../components/HeroImpression.vue';
+import AppelAtelier from '../components/AppelAtelier.vue';
 </script>
 
 <template>
@@ -238,6 +239,9 @@ import HeroImpression from '../components/HeroImpression.vue';
         </div>
       </div>
     </section>
+
+    <AppelAtelier titre="Le prix de ta pièce, pas celui d'un exemple"
+                  texte="Dépose ton fichier sans compte et vois-le se placer sur le plateau. La découpe te donne le reste." />
 
     <!-- ----------------------------------------------------------------- délais -->
     <section>

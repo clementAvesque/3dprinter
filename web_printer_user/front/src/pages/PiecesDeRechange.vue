@@ -11,6 +11,7 @@ import { CATALOGUES } from '../contenu/catalogues.js';
 // Emplacement de photo, vide tant qu'il n'y a pas de photo : la pièce cassée à côté de celle qui la
 // remplace est l'image qui explique cette page en une seconde.
 import Photo from '../components/Photo.vue';
+import AppelAtelier from '../components/AppelAtelier.vue';
 </script>
 
 <template>
@@ -152,6 +153,9 @@ import Photo from '../components/Photo.vue';
             euros — c'est l'intérêt d'un tarif au gramme.
           </p>
         </section>
+
+        <AppelAtelier titre="Tu as le fichier et les mesures"
+                      texte="Dépose-le sur le plateau : tu sauras en quelques secondes ce que la pièce pèse et ce qu'elle coûte." />
 
         <section id="cout">
           <p class="etiquette">§ 04</p>

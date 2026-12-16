@@ -12,6 +12,7 @@
 // Les emplacements de photos restent vides tant qu'il n'y a pas de photo (components/Photo.vue) : une
 // macro des couches et un pied à coulisse sur une pièce valent mieux que n'importe quelle description.
 import Photo from '../components/Photo.vue';
+import AppelAtelier from '../components/AppelAtelier.vue';
 </script>
 
 <template>
@@ -165,6 +166,9 @@ import Photo from '../components/Photo.vue';
             bien mieux qu'un filetage imprimé.
           </p>
         </section>
+
+        <AppelAtelier titre="Les cotes de ta pièce, pas celles de la mienne"
+                      texte="Pose ton fichier sur le plateau : il te montre son encombrement réel en millimètres, avant toute commande." />
 
         <section id="jeux">
           <p class="etiquette">§ 05</p>

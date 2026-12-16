@@ -10,6 +10,7 @@
 //
 // L'emplacement de photo reste vide tant qu'il n'y a pas de photo (components/Photo.vue).
 import Photo from '../components/Photo.vue';
+import AppelAtelier from '../components/AppelAtelier.vue';
 </script>
 
 <template>
@@ -109,6 +110,9 @@ import Photo from '../components/Photo.vue';
               c'est le volume utile de la machine.</p></li>
           </ul>
         </section>
+
+        <AppelAtelier titre="Ton boîtier est déjà dessiné ?"
+                      texte="Dépose le STL et ajuste-le sur le plateau : poids, durée et prix arrivent avec la découpe." />
 
         <section id="chaleur">
           <p class="etiquette">§ 03</p>
