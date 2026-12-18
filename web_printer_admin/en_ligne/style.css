@@ -412,6 +412,32 @@ dialog.plaque-valider p { margin: 0; }
 .apercu-stl-dims { color: var(--muted); }
 .apercu-stl p:empty, .apercu-stl p[hidden] { display: none; }
 
+/* ----- atelier du gérant (atelier.html) ----- */
+/* L'aperçu 3D est posé dans la page, et non au survol d'une ligne : il lui faut une place réservée, sinon
+   la mise en page saute au moment où le canevas arrive (apercu-stl.js, apercuStlDans). */
+.atelier-colonnes { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.atelier-vue {
+  flex: none; width: 320px; height: 320px; display: grid; place-items: center;
+  background: var(--input); border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+}
+.atelier-vue canvas { display: block; width: 320px; height: 320px; }
+.atelier-vue .apercu-stl-etat { min-height: 0; font-size: 12px; }
+.atelier-vue .apercu-stl-etat:empty, .atelier-vue p[hidden] { display: none; }
+.atelier-colonnes .tableau { min-width: 260px; }
+.tableau tr.choisie td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.atelier-choix { display: flex; flex-direction: column; gap: 6px; }
+.atelier-piece {
+  display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 6px 8px;
+  background: var(--input); border: 1px solid var(--border); border-radius: 8px;
+}
+.atelier-piece input[type=number] { width: 78px; }
+.atelier-champ { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); }
+.atelier-champ input, .atelier-champ select { color: var(--text); }
+#pub-nom { width: 100%; }
+@media (max-width: 700px) {
+  .atelier-vue, .atelier-vue canvas { width: 100%; max-width: 320px; }
+}
+
 /* ----- fichiers rangés par dossier (a_faire, imprimees) ----- */
 .groupe-fichiers { grid-column: 1 / -1; margin: 6px 0 -4px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .groupe-fichiers:first-child { margin-top: 0; }

@@ -1,6 +1,8 @@
-// Aperçu 3D du STL d'une pièce, montré pendant qu'on survole une ligne de liste.
+// Aperçu 3D du STL d'une pièce : au survol d'une ligne de liste, ou posé dans un élément de la page.
 //
 //   brancherApercuStl(ligne, `${API}/boutique/plaques/12/pieces/34/stl`, [20, 15, 8], 'obj_10_f126.stl');
+//   const vue = apercuStlDans(document.getElementById('a-vue'));   // atelier du gérant
+//   await vue.montrer(`${API}/boutique/atelier/fichiers/${id}/stl`);
 //
 // Les clients nomment mal leurs fichiers (« obj_10_f126插銷.stl ») : sur un plateau, seule la forme
 // permet de reconnaître une pièce. Le modèle tourne lentement dans un panneau unique, en bas à gauche
@@ -123,6 +125,7 @@ export function brancherApercuStl(ligne, url, dims, nom) {
       const g = await geometrie(url);
       if (actif !== jeton) return;                 // la souris est partie ailleurs pendant le chargement
       const m = moteur || creerMoteur();
+      m.rendu.setSize(TAILLE, TAILLE, false);      // un aperçu posé dans une page a pu l'agrandir
       p.el.prepend(m.rendu.domElement);
       p.etat.hidden = true;
       poser(g);
@@ -142,4 +145,50 @@ export function brancherApercuStl(ligne, url, dims, nom) {
   ligne.addEventListener('mouseleave', sortir);
   ligne.addEventListener('focusin', entrer);       // même aperçu au clavier (Tab sur la case à cocher)
   ligne.addEventListener('focusout', sortir);
+}
+
+// Aperçu posé dans un élément de la page, et non montré au survol d'une ligne : l'atelier du gérant
+// (atelier.html) regarde un STL qu'il vient de déposer, il ne cherche pas à reconnaître une pièce dans
+// une liste. Même moteur, même unique contexte WebGL, même cache de géométries — ce fichier existe
+// précisément pour n'en avoir qu'un, et three.js n'est chargé qu'une fois (vendor/).
+//
+// Les deux usages se partagent donc ce seul canevas : une page qui afficherait en même temps un aperçu
+// posé et un aperçu au survol verrait la pièce sauter de l'un à l'autre. Aucune ne le fait.
+export function apercuStlDans(hote, { taille = 320 } = {}) {
+  const etat = document.createElement('p');
+  etat.className = 'apercu-stl-etat';
+  etat.hidden = true;
+  hote.append(etat);
+  let mien = null;                      // jeton de l'affichage en cours (une URL remplacée n'affiche rien)
+
+  async function montrer(url) {
+    const jeton = {};
+    mien = jeton;
+    actif = null;                       // un aperçu au survol en cours n'a plus la main sur le canevas
+    etat.textContent = 'aperçu…';
+    etat.hidden = false;
+    moteur?.rendu.domElement.remove();  // sinon la pièce précédente resterait pendant le chargement
+    try {
+      const g = await geometrie(url);
+      if (mien !== jeton) return;
+      const m = moteur || creerMoteur();
+      m.rendu.setSize(taille, taille, false);     // false : pas de style en ligne sur le canevas (CSP)
+      hote.prepend(m.rendu.domElement);
+      etat.hidden = true;
+      poser(g);
+      arreter();
+      animer();
+    } catch {
+      if (mien === jeton) { etat.textContent = 'aperçu impossible'; etat.hidden = false; }
+    }
+  }
+
+  function vider() {
+    mien = null;
+    arreter();
+    moteur?.rendu.domElement.remove();
+    etat.hidden = true;
+  }
+
+  return { montrer, vider };
 }

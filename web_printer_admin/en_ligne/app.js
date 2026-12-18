@@ -262,8 +262,10 @@ function afficherFichiers() {
   const zone = $('cartes');
   zone.replaceChildren();
   if (!liste.length) { zone.textContent = fichiers.length ? 'Aucun fichier ne correspond.' : 'Aucun gcode : envoies-en un.'; return; }
-  // rangés par dossier : plaques à faire d'abord (commandes validées), puis les autres, puis les plaques imprimées
-  const DOSSIERS = [['a_faire', 'Plaques à faire'], ['', 'Autres fichiers'], ['imprimees', 'Plaques imprimées']];
+  // rangés par dossier : plaques à faire d'abord (commandes validées), puis mes pièces à moi (envoyées
+  // depuis l'atelier, atelier.html), puis les autres, puis les plaques imprimées
+  const DOSSIERS = [['a_faire', 'Plaques à faire'], ['perso', 'Mes pièces'], ['', 'Autres fichiers'],
+    ['imprimees', 'Plaques imprimées']];
   const dossierDe = (nom) => (nom.includes('/') ? nom.slice(0, nom.indexOf('/')) : '');
   const connus = new Set(DOSSIERS.map(([d]) => d));
   const groupes = [...DOSSIERS, ...[...new Set(liste.map((f) => dossierDe(f.nom)))].filter((d) => !connus.has(d)).map((d) => [d, d])];

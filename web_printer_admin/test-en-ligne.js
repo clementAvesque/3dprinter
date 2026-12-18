@@ -1,6 +1,12 @@
 // Test local du site avec la VRAIE API en ligne (Fly) et donc ta vraie imprimante (via ton agent).
 //
-//   node web_printer_admin/test-en-ligne.js       puis ouvre  http://localhost:5510
+//   node web_printer_admin/test-en-ligne.js           puis ouvre  http://localhost:5510
+//   node web_printer_admin/test-en-ligne.js --local   contre le serveur de CE PC (port 3000), qu'il
+//                                                     démarre lui-même et arrête en partant
+//
+// Le serveur n'est démarré ici QUE si l'API relayée est sur ce PC (--local, API=… ou serveur/dev.env) :
+// sans ça rien ne change, l'API est celle en ligne. C'est à ça que sert ce fichier. SANS_SERVEUR=1 pour
+// l'empêcher même en local (serveur déjà lancé ailleurs, ou qu'on veut suivre dans sa propre fenêtre).
 //
 // Les pages de web_printer_admin/en_ligne sont servies ici, et tout ce qui commence par /api/v1 est relayé tel quel
 // vers l'API Fly. Pour le navigateur, site et API ont la même adresse (localhost:5510) : le cookie de session
@@ -10,10 +16,15 @@
 // d'écriture venant d'une autre page que celle-ci avant de la présenter à l'API comme venant de son propre site.
 const http = require('node:http');
 const https = require('node:https');
+const net = require('node:net');
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawn } = require('node:child_process');
 
-const API = new URL(process.env.API || 'https://passerelle-printer-server.fly.dev');
+// L'API est celle en ligne (Fly), et donc la vraie imprimante : c'est à ça que sert ce relais. « --local »
+// (ou API=…, ou serveur/dev.env) vise le serveur de ce PC à la place, pour travailler sur son propre code.
+const API = new URL(process.env.API
+  || (process.argv.includes('--local') ? 'http://127.0.0.1:3000' : 'https://passerelle-printer-server.fly.dev'));
 const PORT = Number(process.env.PORT || 5510);
 const LOCAL = `http://localhost:${PORT}`;
 // autres adresses autorisées à utiliser ce relais, séparées par des virgules : par exemple l'adresse HTTPS
@@ -58,9 +69,14 @@ function relayer(req, res) {
     if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ erreur: 'api_injoignable', detail: e.message }));
   });
-  res.on('close', () => amont.destroy());       // page fermée : on coupe aussi le flux vers Fly
+  res.on('close', () => amont.destroy());       // page fermée : on coupe aussi le flux vers l'amont
   req.pipe(amont);
 }
+
+// Ce relais ne sert que des fichiers : aucune page ne cherche à savoir d'où elle vient. Même l'atelier,
+// qui est pourtant la page du gérant, découpe sur le serveur qu'il vise — dont l'image porte OrcaSlicer
+// — et marche donc aussi bien servie d'ici qu'hébergée un jour sur le serveur de l'API (voir
+// en_ligne/README.md).
 
 function fichier(req, res) {
   let p = decodeURIComponent(new URL(req.url, LOCAL).pathname);
@@ -76,14 +92,94 @@ function fichier(req, res) {
   });
 }
 
-http.createServer((req, res) => {
+// ---------------------------------------------------------------- le serveur de l'API, avec le panneau
+
+// Le panneau tout seul ne sert à rien : il ne fait que relayer. Et l'oubli coûte cher — un serveur qui
+// n'est pas démarré, ou resté sur une version d'avant (Node ne recharge pas le code d'un processus en
+// cours), répond « route_inconnue » à des pages qui, elles, sont à jour. On ne cherche donc plus à se
+// souvenir de lancer les deux : le panneau démarre le serveur si l'API qu'il relaie est sur ce PC.
+const SERVEUR = path.join(__dirname, '..', 'serveur', 'src', 'index.js');
+const SERVEUR_ENV = path.join(__dirname, '..', 'serveur', 'dev.env');
+const ICI = ['127.0.0.1', 'localhost', '::1'].includes(API.hostname);
+
+// quelqu'un écoute-t-il déjà là ? Le serveur du gérant tourne peut-être dans une autre fenêtre, et en
+// démarrer un second ne ferait que se cogner au port.
+const ecoute = (port) => new Promise((ok) => {
+  const prise = net.connect({ port, host: '127.0.0.1' });
+  const fin = (r) => { prise.destroy(); ok(r); };
+  prise.on('connect', () => fin(true)).on('error', () => fin(false));
+  prise.setTimeout(500, () => fin(false));
+});
+
+let enfant = null;
+
+function arreter() {
+  if (enfant && !enfant.killed) enfant.kill();
+  enfant = null;
+}
+
+async function demarrerServeur() {
+  const port = Number(API.port || 80);
+  if (await ecoute(port)) {
+    console.log(`Serveur      : déjà en écoute sur le port ${port}, je le laisse tranquille`);
+    return true;
+  }
+  if (!fs.existsSync(SERVEUR)) {
+    console.error(`Serveur introuvable : ${SERVEUR}`);
+    return false;
+  }
+  const args = ['--disable-warning=ExperimentalWarning'];
+  if (fs.existsSync(SERVEUR_ENV)) args.unshift(`--env-file=${SERVEUR_ENV}`);
+  console.log(`Serveur      : démarrage de ${path.relative(process.cwd(), SERVEUR) || SERVEUR}…`);
+  enfant = spawn(process.execPath, [...args, SERVEUR], { stdio: ['ignore', 'pipe', 'pipe'] });
+  // ses lignes sont préfixées : à deux dans la même fenêtre, on doit savoir qui parle
+  for (const flux of [enfant.stdout, enfant.stderr]) {
+    let reste = '';
+    flux.setEncoding('utf8').on('data', (bout) => {
+      const lignes = (reste + bout).split('\n');
+      reste = lignes.pop();
+      for (const l of lignes) console.log(`[serveur] ${l}`);
+    });
+  }
+  let parti = null;
+  enfant.on('exit', (code) => { parti = code ?? 'signal'; enfant = null; });
+  // il a du travail au démarrage (base, PKI, profils) : on lui laisse le temps de répondre
+  for (let i = 0; i < 60; i++) {
+    if (parti !== null) {
+      console.error(`Le serveur s'est arrêté tout de suite (code ${parti}) : lis ses lignes [serveur] ci-dessus.`);
+      return false;
+    }
+    if (await ecoute(port)) return true;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  console.error(`Le serveur n'a pas répondu sur le port ${port} en 30 s.`);
+  arreter();
+  return false;
+}
+
+// ---------------------------------------------------------------- démarrage
+
+const relais = http.createServer((req, res) => {
   if (req.url.startsWith('/api/')) return relayer(req, res);
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
   fichier(req, res);
 }).on('error', (e) => {
   console.error(e.code === 'EADDRINUSE' ? `Le port ${PORT} est déjà pris : relance avec un autre, ex. PORT=5511` : e.message);
+  arreter();
   process.exit(1);
-}).listen(PORT, '127.0.0.1', () => {
-  console.log(`Site de test : ${LOCAL}/connexion.html`);
-  console.log(`API relayée  : ${API.origin}  (ton agent doit tourner pour joindre l'imprimante)`);
 });
+
+// le serveur qu'on a démarré s'arrête avec ce panneau : il n'a aucune raison de lui survivre
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(signal, () => { arreter(); process.exit(0); });
+}
+process.on('exit', arreter);
+
+(async () => {
+  if (ICI && !process.env.SANS_SERVEUR && !(await demarrerServeur())) process.exit(1);
+  relais.listen(PORT, '127.0.0.1', () => {
+    console.log(`Site de test : ${LOCAL}/connexion.html`);
+    console.log(`API relayée  : ${API.origin}  (ton agent doit tourner pour joindre l'imprimante)`);
+  });
+})();
+

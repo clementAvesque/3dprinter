@@ -307,6 +307,23 @@ function schemaBoutique(db) {
 
   // galerie : pseudo public d'un client (unique), projets réalisés publiés par leur auteur, devis créés d'après eux
   ajouterColonne('clients', 'pseudo', 'TEXT');
+
+  // Atelier du gérant : les objets qu'il dépose et publie lui-même appartiennent à un client « maison »,
+  // créé par src/boutique.js. C'est le modèle le moins coûteux parce que la galerie n'exige d'une
+  // publication ni commande ni paiement — seulement un devis prêt et un auteur actif avec un pseudo
+  // (voir PUBLICATION_VISIBLE dans src/boutique.js) ; c'est la route de publication DU CLIENT qui exige
+  // la commande validée. Un auteur absent, lui, aurait obligé tout le chemin de lecture de la galerie à
+  // s'en accommoder, donc le code qui sert les commandes payées.
+  // La colonne ne sert qu'à tenir ce compte hors de ce qui est destiné aux vrais clients (listes et
+  // comptages du panneau) : il n'achète rien, ne paie rien et ne reçoit aucun e-mail.
+  ajouterColonne('clients', 'maison', 'INTEGER NOT NULL DEFAULT 0');
+
+  // Nom du gcode sur l'imprimante quand le gérant a envoyé un de ses objets dans « perso/ » — le dossier
+  // qui n'appartient à personne d'autre, à côté de « a_faire/ » (les plaques des commandes) et de
+  // « imprimees/ ». Jamais rempli pour un devis de client : lui passe par une plaque (table lots), qui a
+  // son propre suivi. Un objet de l'atelier n'en a pas besoin : il part sur la machine, il s'imprime
+  // depuis la page « Imprimer » comme n'importe quel gcode, et c'est tout ce qu'on lui demande.
+  ajouterColonne('devis', 'fichier_machine', 'TEXT');
   ajouterColonne('devis', 'publication_id', 'INTEGER');         // devis créé depuis la galerie (projet d'un autre client)
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS clients_pseudo ON clients(pseudo COLLATE NOCASE) WHERE pseudo IS NOT NULL;

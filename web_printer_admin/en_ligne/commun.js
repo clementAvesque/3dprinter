@@ -40,6 +40,18 @@ const MESSAGES = {
   hors_plateau: 'Une pièce est posée hors du plateau.',
   piece_introuvable: 'Une pièce de la plaque n\'est plus dans son devis : régénération impossible.',
   fichier_supprime: 'Le STL d\'une pièce a été effacé : il n\'y a plus de quoi redécouper la plaque.',
+  // atelier du gérant (atelier.js) : ses propres objets déposés, découpés et publiés dans la galerie
+  orca_absent: 'OrcaSlicer n\'est pas configuré sur ce serveur : aucune découpe n\'est possible.',
+  pas_decoupe: 'Découpe l\'objet d\'abord : sa fiche publique affiche son poids, sa durée et son prix matière.',
+  fichier_utilise: 'Un objet de l\'atelier se sert de ce fichier : retire-le d\'abord.',
+  objet_inconnu: 'Objet inconnu : recharge la page.',
+  fichier_inconnu: 'Fichier inconnu : recharge la page.',
+  stl_attendu: 'Fichier .stl attendu (le serveur ne lit pas le 3MF : exporte en STL).',
+  stl_invalide: 'Ce fichier n\'est pas un STL lisible.',
+  decoupe_en_cours: 'Sa découpe est en cours : attends qu\'elle finisse.',
+  gcode_absent: 'Le gcode de cet objet n\'est plus sur le serveur : redécoupe-le.',
+  envoi_impossible: 'L\'envoi vers l\'imprimante a échoué.',
+  publication_inconnue: 'Publication inconnue : recharge la page.',
 };
 const texteErreur = (r) => (MESSAGES[r?.erreur] || r?.erreur || 'erreur') + (r?.detail && !MESSAGES[r?.erreur] ? ` : ${r.detail}` : '');
 

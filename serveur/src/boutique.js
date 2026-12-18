@@ -8,15 +8,17 @@
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const fsp = require('node:fs/promises');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { promisify } = require('node:util');
+const { pipeline } = require('node:stream/promises');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const Busboy = require('busboy');
 const { asynchrone } = require('./auth');
 const S = require('./securite');
-const { analyserStl, tientSur, StlInvalide } = require('./stl');
+const { analyserStl, tientSur, StlInvalide, MARGE_PLATEAU_MM } = require('./stl');
 const { nettoyerPhoto, PhotoInvalide, MAX_OCTETS: PHOTO_MAX_OCTETS } = require('./photo');
 const { reduirePourApercu } = require('./apercu-maillage');
 const { rendreVueStl, rendreVuePartage, LARGEUR: VUE_L, HAUTEUR: VUE_H, PARTAGE } = require('./vue-stl');
@@ -239,7 +241,9 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
 
   // ---------------------------------------------------------------- stockage des STL
 
-  async function enregistrerStl(clientId, nom, octets) {
+  // expireLe : date de péremption imposée. Sans elle, les 30 jours habituels d'un STL jamais commandé —
+  // l'atelier du gérant, lui, pose une date lointaine : ses objets sont la vitrine, pas des devis en attente.
+  async function enregistrerStl(clientId, nom, octets, expireLe = null) {
     const infos = analyserStl(octets);
     const now = Date.now();
     const sha = crypto.createHash('sha256').update(octets).digest('hex');
@@ -249,7 +253,7 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
     const { lastInsertRowid } = db.prepare(`INSERT INTO fichiers_stl (client_id, nom_origine, chemin, taille_octets, sha256,
       triangles, dim_x_mm, dim_y_mm, dim_z_mm, volume_mm3, cree_le, expire_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(clientId, nom, relatif, octets.length, sha, infos.triangles, ...infos.dims, infos.volume, now,
-        now + B.stlConservationJours * JOUR);
+        expireLe ?? now + B.stlConservationJours * JOUR);
     return q.fichier.get(lastInsertRowid);
   }
 
@@ -269,6 +273,51 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
     const utilise = db.prepare('SELECT 1 FROM devis_pieces WHERE fichier_id = ? LIMIT 1').get(f.id);
     if (utilise) db.prepare("UPDATE fichiers_stl SET chemin = '' WHERE id = ?").run(f.id);
     else db.prepare('DELETE FROM fichiers_stl WHERE id = ?').run(f.id);
+  }
+
+  // Réception d'un STL en multipart (champ « fichier »), commune au client et à l'atelier du gérant : une
+  // pièce par requête, taille bornée, nom nettoyé, puis enregistrerStl. Les deux appelants n'ont en propre
+  // que le propriétaire du fichier, sa date de péremption et la ligne de journal — le reste était deux fois
+  // le même code, et deux fois le même code finit par diverger.
+  // Le 3MF est refusé ici comme ailleurs : src/troismf.js en ÉCRIT pour Orca, rien dans le serveur n'en lit
+  // le maillage (analyserStl ne fait que du STL).
+  function recevoirStl(req, res, { clientId, cible, cle, expireLe = null }) {
+    let bb;
+    try {
+      bb = Busboy({ headers: req.headers, defParamCharset: 'utf8', limits: { files: 1, fields: 0, fileSize: B.stlMaxOctets + 1 } });
+    } catch {
+      return res.status(400).json({ erreur: 'multipart_attendu' });
+    }
+    let fin = false;
+    const terminer = (statut, corps) => { if (!fin) { fin = true; res.status(statut).json(corps); } };
+    let travail = null;
+    bb.on('file', (champ, flux, info) => {
+      const nom = String(info.filename || '').replace(/[\\/\x00-\x1f]/g, '_').slice(0, 120);
+      if (champ !== 'fichier' || !/\.stl$/i.test(nom)) { flux.resume(); return terminer(400, { erreur: 'stl_attendu' }); }
+      const morceaux = [];
+      let trop = false;
+      flux.on('data', (m) => morceaux.push(m));
+      flux.on('limit', () => { trop = true; flux.resume(); });
+      travail = new Promise((ok) => flux.on('end', ok)).then(async () => {
+        if (trop) return terminer(413, { erreur: 'fichier_trop_gros', detail: `${Math.round(B.stlMaxOctets / 1048576)} Mo maximum` });
+        try {
+          const f = await enregistrerStl(clientId, nom, Buffer.concat(morceaux), expireLe);
+          journal(cle, { req, cible: `${cible} ${nom}`, resultat: 'ok' });
+          terminer(201, fichierPublic(f));
+        } catch (e) {
+          if (e instanceof StlInvalide) return terminer(400, { erreur: 'stl_invalide', detail: e.message });
+          console.error(e);
+          terminer(500, { erreur: 'erreur_interne' });
+        }
+      });
+    });
+    bb.on('close', async () => {
+      if (travail) await travail;
+      terminer(400, { erreur: 'fichier_manquant' });
+    });
+    bb.on('error', () => terminer(400, { erreur: 'multipart_invalide' }));
+    req.pipe(bb);
+    return undefined;
   }
 
   function lireStl(f, res, nomTelechargement) {
@@ -302,41 +351,7 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
   rc.post('/fichiers', connecte, limiteEnvoi, (req, res) => {
     const actifs = db.prepare("SELECT count(*) n FROM fichiers_stl WHERE client_id = ? AND chemin != ''").get(req.client.id).n;
     if (actifs >= 200) return res.status(409).json({ erreur: 'trop_de_fichiers', detail: '200 fichiers gardés au maximum' });
-    let bb;
-    try {
-      bb = Busboy({ headers: req.headers, defParamCharset: 'utf8', limits: { files: 1, fields: 0, fileSize: B.stlMaxOctets + 1 } });
-    } catch {
-      return res.status(400).json({ erreur: 'multipart_attendu' });
-    }
-    let fin = false;
-    const terminer = (statut, corps) => { if (!fin) { fin = true; res.status(statut).json(corps); } };
-    let travail = null;
-    bb.on('file', (champ, flux, info) => {
-      const nom = String(info.filename || '').replace(/[\\/\x00-\x1f]/g, '_').slice(0, 120);
-      if (champ !== 'fichier' || !/\.stl$/i.test(nom)) { flux.resume(); return terminer(400, { erreur: 'stl_attendu' }); }
-      const morceaux = [];
-      let trop = false;
-      flux.on('data', (m) => morceaux.push(m));
-      flux.on('limit', () => { trop = true; flux.resume(); });
-      travail = new Promise((ok) => flux.on('end', ok)).then(async () => {
-        if (trop) return terminer(413, { erreur: 'fichier_trop_gros', detail: `${Math.round(B.stlMaxOctets / 1048576)} Mo maximum` });
-        try {
-          const f = await enregistrerStl(req.client.id, nom, Buffer.concat(morceaux));
-          journal('client.fichier', { req, cible: `${req.client.email} ${nom}`, resultat: 'ok' });
-          terminer(201, fichierPublic(f));
-        } catch (e) {
-          if (e instanceof StlInvalide) return terminer(400, { erreur: 'stl_invalide', detail: e.message });
-          console.error(e);
-          terminer(500, { erreur: 'erreur_interne' });
-        }
-      });
-    });
-    bb.on('close', async () => {
-      if (travail) await travail;
-      terminer(400, { erreur: 'fichier_manquant' });
-    });
-    bb.on('error', () => terminer(400, { erreur: 'multipart_invalide' }));
-    req.pipe(bb);
+    return recevoirStl(req, res, { clientId: req.client.id, cible: req.client.email, cle: 'client.fichier' });
   });
 
   rc.get('/fichiers', connecte, (req, res) => {
@@ -369,7 +384,10 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
   const reel = (v, min, max) => v === null || v === undefined || (typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max);
 
   // nouveau devis en file. lignes : [fichier_id, quantite, pos_x, pos_y, rotation, echelle, bascule]
-  function creerDevis(clientId, imp, remp, lignes, publicationId = null) {
+  // « places » : un plateau rangé à la main, une liste de { x, y, rot } par ligne, un par exemplaire
+  // (voir devis_places et src/orca.js). Posées DANS la transaction : la découpe est réveillée au commit,
+  // et un plateau arrivé après coup serait découpé sans ses places une fois sur deux.
+  function creerDevis(clientId, imp, remp, lignes, publicationId = null, places = null) {
     const now = Date.now();
     db.exec('BEGIN');
     try {
@@ -378,7 +396,15 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
         .run(clientId, imp.id, remp, PROFIL_FIXE.couches_surface, PROFIL_FIXE.proprete_mm, now, publicationId);
       const ins = db.prepare(`INSERT INTO devis_pieces (devis_id, fichier_id, quantite, pos_x_mm, pos_y_mm, rotation_deg,
         echelle, bascule_deg) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
-      for (const l of lignes) ins.run(id, ...l);
+      const insPlace = db.prepare(`INSERT INTO devis_places (devis_id, piece_id, exemplaire, pos_x_mm, pos_y_mm,
+        rotation_deg, bascule_x_deg, bascule_y_deg) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+      for (const [i, l] of lignes.entries()) {
+        const { lastInsertRowid: pieceId } = ins.run(id, ...l);
+        // rot.z est la rotation à plat, rot.x et rot.y les bascules : mêmes conventions que plaques.js
+        for (const [k, pl] of (places?.[i] || []).entries()) {
+          insPlace.run(id, pieceId, k + 1, pl.x, pl.y, pl.rot.z, pl.rot.x, pl.rot.y);
+        }
+      }
       // un fichier utilisé dans un devis est gardé au moins 30 jours après ce devis
       db.prepare(`UPDATE fichiers_stl SET expire_le = max(expire_le, ?) WHERE id IN (SELECT fichier_id FROM devis_pieces WHERE devis_id = ?)`)
         .run(now + B.stlConservationJours * JOUR, id);
@@ -1182,7 +1208,7 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
       lots: Object.fromEntries(db.prepare('SELECT statut, count(*) n FROM lots WHERE essai = 0 GROUP BY statut')
         .all().map((r) => [r.statut, r.n])),
       devis_en_attente: compte("SELECT count(*) n FROM devis WHERE statut IN ('attente', 'decoupe')"),
-      clients: compte('SELECT count(*) n FROM clients'),
+      clients: compte('SELECT count(*) n FROM clients WHERE maison = 0'),
       stl: db.prepare("SELECT count(*) n, coalesce(sum(taille_octets), 0) octets FROM fichiers_stl WHERE chemin != ''").get(),
       paiement_configure: paiements.configure,
       paiement_mode: paiements.mode,
@@ -1376,11 +1402,371 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
     res.json(publicationAdmin(pu.id));
   });
 
+  // ------------------------------------------------ atelier du gérant : ses propres objets dans la galerie
+  // Le gérant dépose ses STL ici, les fait découper par la même file que les devis des clients
+  // (src/orca.js), et les publie dans la galerie du site.
+  //
+  // Il n'a ni commande ni compte client, et une publication est attachée à (client, devis). Ses objets
+  // appartiennent donc à un client « maison » (clients.maison = 1) : en relisant PUBLICATION_VISIBLE plus
+  // haut, une publication visible n'exige RIEN d'une commande — seulement un devis prêt et un auteur actif
+  // avec un pseudo ; c'est la route de publication du client qui exige la commande validée. Résultat : la
+  // page du projet, ses photos, son aperçu 3D, « choisir ce projet » et l'ouverture dans l'atelier d'un
+  // visiteur marchent sans une ligne de code en plus. Les deux autres façons de faire — un auteur absent
+  // sur publications, ou une table à part — demandaient l'une de toucher à tout le chemin de lecture de la
+  // galerie (donc au code qui sert les commandes payées), l'autre de réunir deux sources dans /galerie et
+  // d'entretenir un second chemin pour chaque chose que la galerie montre.
+  //
+  // La découpe est celle de tout le monde : créer le devis, c'est le mettre dans la file. Ce que le panneau
+  // ajoute, c'est de ne proposer le bouton que lorsqu'il tourne sur la machine du gérant (voir
+  // web_printer_admin/test-en-ligne.js), et de dire qu'OrcaSlicer manque au lieu de laisser un devis
+  // dormir en « attente ».
+
+  const MAISON_EMAIL = 'maison@local';      // sans point dans le domaine : EMAIL_RE (src/auth.js) l'interdit à l'inscription
+  const MAISON_EXPIRE = 100 * 365 * JOUR;   // un STL de l'atelier n'expire pas : c'est la vitrine, pas un devis en attente
+  let maisonId = null;
+
+  // compte « maison », créé au premier démarrage puis retrouvé. Le hash n'est pas un hash Argon2 : verifierMdp
+  // (src/securite.js) renvoie false sur un hash illisible, ce compte n'a donc aucun mot de passe utilisable,
+  // et son adresse ne peut pas être inscrite.
+  function clientMaison() {
+    const lire = () => db.prepare('SELECT * FROM clients WHERE maison = 1 ORDER BY id LIMIT 1').get();
+    let c = maisonId ? db.prepare('SELECT * FROM clients WHERE id = ?').get(maisonId) : lire();
+    if (!c) {
+      db.prepare(`INSERT INTO clients (email, hash, nom, email_verifie, actif, maison, cree_le)
+        VALUES (?, 'aucun-mot-de-passe', 'Atelier', 0, 1, 1, ?)`).run(MAISON_EMAIL, Date.now());
+      c = lire();
+    }
+    maisonId = c.id;
+    if (c.pseudo !== B.pseudoMaison) {
+      try {
+        db.prepare('UPDATE clients SET pseudo = ? WHERE id = ?').run(B.pseudoMaison, c.id);
+        c.pseudo = B.pseudoMaison;
+      } catch {
+        // un client a déjà pris ce pseudo (index unique sur clients.pseudo) : on ne le lui enlève pas.
+        // Sans pseudo, la galerie ne montrerait pas les objets de l'atelier : /atelier/etat le dit.
+        console.warn(`[atelier] pseudo « ${B.pseudoMaison} » déjà pris par un client : les objets de l'atelier `
+          + `restent signés « ${c.pseudo || '(aucun)'} » (voir boutique.pseudoMaison dans la configuration)`);
+      }
+    }
+    return c;
+  }
+  clientMaison();
+
+  const fichierMaison = (uuid) => (uuidValide(String(uuid))
+    ? db.prepare('SELECT f.* FROM fichiers_stl f JOIN clients c ON c.id = f.client_id WHERE f.uuid = ? AND c.maison = 1')
+      .get(String(uuid)) : null);
+  const objetMaison = (uuid) => (uuidValide(String(uuid))
+    ? db.prepare('SELECT d.* FROM devis d JOIN clients c ON c.id = d.client_id WHERE d.uuid = ? AND c.maison = 1')
+      .get(String(uuid)) : null);
+  const piecesAtelier = db.prepare(`SELECT p.*, f.uuid fichier_uuid, f.nom_origine, f.dim_x_mm, f.dim_y_mm, f.dim_z_mm, f.chemin
+    FROM devis_pieces p JOIN fichiers_stl f ON f.id = p.fichier_id WHERE p.devis_id = ? ORDER BY p.id`);
+
+  // objet de l'atelier vu du panneau : l'avancement de la découpe, les chiffres qui iront sur la fiche
+  // publique (ils viennent du gcode, src/trajets.js), et sa publication s'il y en a une.
+  function objetAtelier(d) {
+    const pieces = piecesAtelier.all(d.id);
+    const pu = db.prepare('SELECT * FROM publications WHERE devis_id = ?').get(d.id);
+    return {
+      id: d.uuid, ref: ref(d.uuid), statut: d.statut, erreur: d.erreur, cree_le: d.cree_le, decoupe_le: d.decoupe_le,
+      // nom du gcode dans « perso/ » sur l'imprimante, une fois envoyé : ce que la page Imprimer affiche
+      fichier_machine: d.fichier_machine || null,
+      // plateau posé à la main (devis_places) : Orca n'a rien rangé, la page le dit pour qu'on sache
+      // pourquoi les pièces sont là où elles sont
+      plateau_a_la_main: !!db.prepare('SELECT 1 n FROM devis_places WHERE devis_id = ? LIMIT 1').get(d.id),
+      progression: decoupeur.progression(d),
+      remplissage_pct: d.remplissage_pct,
+      poids_g: d.poids_g, duree_s: d.duree_s, nb_couches: d.nb_couches, prix_matiere_cts: d.prix_matiere_cts,
+      pieces: pieces.map((p, i) => ({ n: i + 1, fichier_id: p.fichier_uuid, nom: p.nom_origine, quantite: p.quantite,
+        echelle: p.echelle, bascule_deg: p.bascule_deg, rotation_deg: p.rotation_deg, disponible: !!p.chemin,
+        dims_mm: [p.dim_x_mm, p.dim_y_mm, p.dim_z_mm].map((v) => Math.round(v * p.echelle * 10) / 10) })),
+      publication: pu ? { id: pu.uuid, titre: pu.titre, cree_le: pu.cree_le, retiree_le: pu.retiree_le,
+        choisie: pu.choisie, partage_stl: !!pu.partage_stl,
+        visible: !!db.prepare(`${PUBLICATION_VISIBLE} AND pu.id = ?`).get(pu.id),
+        adresse_publique: `${B.urlSite.replace(/\/+$/, '')}/galerie/${pu.uuid}`,
+        photos: photosPubliques(pu) } : null,
+    };
+  }
+
+  ra.get('/atelier/etat', (req, res) => {
+    const m = clientMaison();
+    res.json({
+      pseudo: m.pseudo,
+      // sans pseudo, PUBLICATION_VISIBLE écarte les objets de l'atelier : autant le dire avant de publier
+      publication_possible: !!m.pseudo,
+      // la découpe est celle des devis des clients : elle n'existe que si OrcaSlicer est configuré ici
+      decoupe: { possible: decoupeur.actif, reglage: 'ORCA_CMD, ou config.orca.commande' },
+      imprimantes: q.imprimantes.all().map(imprimantePublique),
+      // bordure qu'Orca garde au bord du plateau : le plateau 3D de la page la dessine, et une pièce
+      // posée dedans serait repoussée à la découpe
+      marge_mm: MARGE_PLATEAU_MM,
+      remplissage_pct: [5, 100],
+      stl_max_octets: B.stlMaxOctets,
+    });
+  });
+
+  // ---- STL déposés par le gérant
+  const limiteAtelier = rateLimit({ windowMs: 3600e3, limit: 120, keyGenerator: (req) => `a${req.user?.id}`,
+    standardHeaders: 'draft-7', legacyHeaders: false, message: { erreur: 'trop_de_fichiers', detail: '120 fichiers par heure maximum' } });
+
+  ra.post('/atelier/fichiers', limiteAtelier, (req, res) => {
+    const m = clientMaison();
+    return recevoirStl(req, res, { clientId: m.id, cible: 'atelier', cle: 'boutique.atelier.fichier',
+      expireLe: Date.now() + MAISON_EXPIRE });
+  });
+
+  ra.get('/atelier/fichiers', (req, res) => {
+    const m = clientMaison();
+    res.json(db.prepare("SELECT * FROM fichiers_stl WHERE client_id = ? AND chemin != '' ORDER BY id DESC LIMIT 500")
+      .all(m.id).map((f) => ({ ...fichierPublic(f),
+        objets: db.prepare('SELECT count(*) n FROM devis_pieces WHERE fichier_id = ?').get(f.id).n })));
+  });
+
+  // le STL lui-même, pour l'aperçu 3D de la page (apercu-stl.js) : pas un téléchargement
+  ra.get('/atelier/fichiers/:id/stl', (req, res) => {
+    const f = fichierMaison(req.params.id);
+    if (!f) return res.status(404).json({ erreur: 'fichier_inconnu' });
+    if (!f.chemin) return res.status(410).json({ erreur: 'fichier_supprime' });
+    res.set({ 'Content-Type': 'model/stl', 'Cache-Control': 'private, max-age=600' });
+    fs.createReadStream(path.join(config.donnees, f.chemin)).pipe(zlib.createGunzip()).on('error', () => res.destroy()).pipe(res);
+  });
+
+  ra.delete('/atelier/fichiers/:id', (req, res) => {
+    const f = fichierMaison(req.params.id);
+    if (!f) return res.status(404).json({ erreur: 'fichier_inconnu' });
+    if (db.prepare('SELECT 1 FROM devis_pieces WHERE fichier_id = ? LIMIT 1').get(f.id)) {
+      return res.status(409).json({ erreur: 'fichier_utilise', detail: 'un objet de l\'atelier s\'en sert : retire-le d\'abord' });
+    }
+    effacerFichier(f);
+    journal('boutique.atelier.fichier.supprimer', { req, cible: f.nom_origine, resultat: 'ok' });
+    res.json({ ok: true });
+  });
+
+  // ---- objets : un devis maison, découpé par la file d'Orca comme celui d'un client
+  // Vérification des pièces d'un objet de l'atelier, sortie de la route pour qu'elle reste lisible : elle
+  // refuse exactement ce qu'un devis de client refuse. Rend { lignes, plateau } ou { refus: { code, corps } }.
+  function verifierPieces(imp, pieces) {
+    if (!Array.isArray(pieces) || !pieces.length || pieces.length > 50) {
+      return { refus: { code: 400, corps: { erreur: 'pieces_invalides', detail: '1 à 50 pièces' } } };
+    }
+    const lignes = [];
+    const plateau = [];               // places posées à la main, une liste par ligne (null : Orca range)
+    for (const p of pieces) {
+      const { fichier_id: fid, quantite = 1, echelle = 1, rotation_deg: rot = 0, bascule_deg: bascule = 0,
+        places = null, ...trop } = p || {};
+      const refus = (corps) => ({ refus: { code: 400, corps } });
+      if (Object.keys(trop).length) return refus({ erreur: 'champ_inconnu' });
+      const f = fichierMaison(fid);
+      if (!f || !f.chemin) return refus({ erreur: 'fichier_inconnu', detail: String(fid).slice(0, 40) });
+      if (!entier(quantite, 1, 50)) return refus({ erreur: 'quantite_invalide', detail: '1 à 50' });
+      if (typeof echelle !== 'number' || !Number.isFinite(echelle) || echelle < 0.001 || echelle > 1000) {
+        return refus({ erreur: 'echelle_invalide', detail: 'multiplicateur de 0,001 à 1000' });
+      }
+      if (!reel(rot, -360, 360)) return refus({ erreur: 'rotation_invalide' });
+      // bascule : la face posée sur le plateau, donc la hauteur — revérifiée contre le plateau, comme l'échelle
+      if (!reel(bascule, -360, 360)) return refus({ erreur: 'bascule_invalide' });
+      const dims = [f.dim_x_mm, f.dim_y_mm, f.dim_z_mm].map((v) => v * echelle);
+      if (!tientSur(dims, imp)) {
+        return refus({ erreur: 'piece_trop_grande', detail: `${f.nom_origine} ne tient pas sur ${imp.nom} (bordures comprises)` });
+      }
+      if (Math.max(...dims) < 1) {
+        return refus({ erreur: 'piece_trop_petite', detail: `${f.nom_origine} fait moins d'1 mm : augmente le multiplicateur de taille` });
+      }
+      // Plateau rangé à la main dans la page : une place par exemplaire, sinon aucune. En donner moins
+      // laisserait des exemplaires sans position, et Orca ne range plus rien quand des places existent
+      // (--arrange 0) : ils se poseraient tous à l'origine, les uns dans les autres.
+      if (places !== null) {
+        if (!Array.isArray(places) || places.length !== quantite) {
+          return refus({ erreur: 'places_invalides', detail: `${quantite} place(s) attendue(s) pour ${f.nom_origine}` });
+        }
+        const posees = [];
+        for (const pl of places) {
+          const { x, y, rot: r, ...encore } = pl || {};
+          if (Object.keys(encore).length) return refus({ erreur: 'champ_inconnu' });
+          // bornes larges : le plateau de la page empêche déjà de sortir, et c'est Orca qui tranche
+          if (!reel(x, -1000, 1000) || !reel(y, -1000, 1000)) {
+            return refus({ erreur: 'places_invalides', detail: 'position hors du plateau' });
+          }
+          const { x: rx = 0, y: ry = 0, z: rz = 0, ...rencore } = r || {};
+          if (Object.keys(rencore).length) return refus({ erreur: 'champ_inconnu' });
+          if (![rx, ry, rz].every((v) => reel(v, -360, 360))) {
+            return refus({ erreur: 'places_invalides', detail: 'rotation hors bornes' });
+          }
+          posees.push({ x, y, rot: { x: rx, y: ry, z: rz } });
+        }
+        plateau.push(posees);
+      } else {
+        plateau.push(null);
+      }
+      lignes.push([f.id, quantite, null, null, rot, echelle, bascule]);
+    }
+    return { lignes, plateau };
+  }
+
+  ra.post('/atelier/objets', (req, res) => {
+    const m = clientMaison();
+    const { imprimante_id: impId, remplissage_pct: remp, pieces, ...reste } = req.body || {};
+    if (Object.keys(reste).length) return res.status(400).json({ erreur: 'champ_inconnu' });
+    // l'identifiant attendu est le public, comme côté client : la marque de la machine ne sort pas d'ici
+    const imp = typeof impId === 'string' ? q.imprimantePublic.get(impId) : null;
+    if (!imp) return res.status(400).json({ erreur: 'imprimante_inconnue' });
+    if (!entier(remp, 5, 100)) return res.status(400).json({ erreur: 'reglages_invalides', detail: 'remplissage de 5 à 100 %' });
+    // OrcaSlicer absent : le devis resterait en « attente » sans que rien ne le dise. On refuse tout de
+    // suite en nommant le réglage à poser — c'est aussi ce que la page affiche (voir /atelier/etat).
+    if (!decoupeur.actif) {
+      return res.status(409).json({ erreur: 'orca_absent',
+        detail: 'OrcaSlicer n\'est pas configuré sur ce serveur (ORCA_CMD / config.orca.commande) : aucune découpe n\'est possible.' });
+    }
+    const v = verifierPieces(imp, pieces);
+    if (v.refus) return res.status(v.refus.code).json(v.refus.corps);
+    const { lignes, plateau } = v;
+    // Sans plateau posé à la main, Orca range lui-même : le gérant n'a choisi que l'orientation des pièces.
+    const aLaMain = plateau.some((x) => x);
+    const id = creerDevis(m.id, imp, remp, lignes, null, aLaMain ? plateau : null);
+    journal('boutique.atelier.objet', { req, cible: `devis ${id}`, resultat: 'ok',
+      detail: `${lignes.length} pièce(s), remplissage ${remp} %${aLaMain ? ', plateau posé à la main' : ''}` });
+    res.status(201).json(objetAtelier(db.prepare('SELECT * FROM devis WHERE id = ?').get(id)));
+  });
+
+  ra.get('/atelier/objets', (req, res) => {
+    const m = clientMaison();
+    res.json(db.prepare('SELECT * FROM devis WHERE client_id = ? ORDER BY id DESC LIMIT 200').all(m.id).map(objetAtelier));
+  });
+
+  ra.get('/atelier/objets/:id', (req, res) => {
+    const d = objetMaison(req.params.id);
+    if (!d) return res.status(404).json({ erreur: 'objet_inconnu' });
+    res.json(objetAtelier(d));
+  });
+
+  // aperçu 3D du gcode, au même format que celui d'une commande (visualiseur apercu3d.js du panneau)
+  for (const [chemin, quoi] of [['toolpath', 'meta'], ['toolpath-bin', 'bin']]) {
+    ra.get(`/atelier/objets/:id/${chemin}`, (req, res) => {
+      const d = objetMaison(req.params.id);
+      if (!d) return res.status(404).json({ erreur: 'objet_inconnu' });
+      envoyerTrajets(res, d.id, quoi);
+    });
+  }
+
+  // Publier dans la galerie du site, ou changer le titre d'un objet déjà publié. Les chiffres de la fiche
+  // (poids, durée, prix matière) sortent du gcode : sans découpe, il n'y a rien à montrer, d'où le refus.
+  ra.post('/atelier/objets/:id/publier', (req, res) => {
+    const d = objetMaison(req.params.id);
+    if (!d) return res.status(404).json({ erreur: 'objet_inconnu' });
+    const { titre, partage_stl: partage = true, ...reste } = req.body || {};
+    if (Object.keys(reste).length) return res.status(400).json({ erreur: 'champ_inconnu' });
+    if (typeof titre !== 'string' || !titre.trim() || titre.length > 60) return res.status(400).json({ erreur: 'titre_invalide', detail: '1 à 60 caractères' });
+    if (typeof partage !== 'boolean') return res.status(400).json({ erreur: 'partage_stl_invalide' });
+    if (d.statut !== 'pret') {
+      return res.status(409).json({ erreur: 'pas_decoupe',
+        detail: 'découpe l\'objet d\'abord : sa fiche publique affiche son poids, sa durée et son prix matière' });
+    }
+    const m = clientMaison();
+    if (!m.pseudo) {
+      return res.status(409).json({ erreur: 'pseudo_requis',
+        detail: `le pseudo « ${B.pseudoMaison} » est déjà pris par un client : change boutique.pseudoMaison` });
+    }
+    if (db.prepare("SELECT 1 FROM devis_pieces p JOIN fichiers_stl f ON f.id = p.fichier_id WHERE p.devis_id = ? AND f.chemin = ''").get(d.id)) {
+      return res.status(409).json({ erreur: 'fichier_indisponible' });
+    }
+    // cree_le n'est pas repoussé à la republication : la galerie est triée dessus, et corriger un titre
+    // n'a pas à faire remonter l'objet en tête de la vitrine.
+    db.prepare(`INSERT INTO publications (client_id, devis_id, titre, cree_le, partage_stl) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(devis_id) DO UPDATE SET titre = excluded.titre, retiree_le = NULL, partage_stl = excluded.partage_stl`)
+      .run(m.id, d.id, titre.trim(), Date.now(), partage ? 1 : 0);
+    journal('boutique.atelier.publier', { req, cible: `devis ${d.id}`, resultat: 'ok', detail: titre.trim() });
+    res.status(201).json(objetAtelier(db.prepare('SELECT * FROM devis WHERE id = ?').get(d.id)));
+  });
+
+  // ---- envoi sur l'imprimante, dans « perso/ »
+  // Le gérant retrouve son objet dans la page « Imprimer », à côté des gcodes de la machine, et le lance
+  // de là comme n'importe quel fichier. Un dossier à lui plutôt qu'une plaque (table lots) : une plaque
+  // traîne tout le suivi d'une commande — envoi, validation pièce par pièce, rangement dans « imprimees/ »,
+  // plaque de reprise — dont un objet à soi n'a que faire. « perso/ » ne se mélange ni avec « a_faire/ »
+  // (les plaques à imprimer) ni avec « imprimees/ » (les plaques rangées), et la page Imprimer range déjà
+  // les fichiers par dossier, y compris ceux qu'elle ne connaît pas.
+  //
+  // Pas de file d'attente ni de reprise automatique, à la différence des plaques : si l'agent est absent,
+  // l'envoi échoue et le dit. Une plaque, elle, doit partir toute seule parce qu'un client attend sa
+  // commande ; ici le gérant est devant son écran et rappuiera.
+  const DOSSIER_PERSO = 'perso';
+  // nom utilisable sur l'imprimante : « Lampe de bureau « Agate ».stl » -> « Lampe-de-bureau-Agate »
+  const nomMachine = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'objet';
+
+  ra.post('/atelier/objets/:id/envoyer', asynchrone(async (req, res) => {
+    const d = objetMaison(req.params.id);
+    if (!d) return res.status(404).json({ erreur: 'objet_inconnu' });
+    if (d.statut !== 'pret' || !d.gcode_chemin) return res.status(409).json({ erreur: 'pas_decoupe', detail: 'découpe l\'objet d\'abord' });
+    const source = path.join(config.donnees, d.gcode_chemin);
+    if (!fs.existsSync(source)) return res.status(409).json({ erreur: 'gcode_absent' });
+
+    const pu = db.prepare('SELECT titre FROM publications WHERE devis_id = ?').get(d.id);
+    const premiere = piecesAtelier.all(d.id)[0];
+    const base = `${DOSSIER_PERSO}/${nomMachine(pu?.titre || premiere?.nom_origine.replace(/\.stl$/i, ''))}`;
+    // un fichier du même nom serait écrasé sur la machine, et l'aperçu montrerait l'ancien : on suffixe
+    const pris = new Set((hub.machine(d.imprimante_id)?.fichiers || []).map((f) => f.nom));
+    let nom = `${base}.gcode`;
+    for (let k = 2; pris.has(nom) && k < 100; k++) nom = `${base}-${k}.gcode`;
+
+    const transfert = crypto.randomBytes(12).toString('base64url');
+    const dossierTmp = path.join(config.donnees, 'uploads');
+    fs.mkdirSync(dossierTmp, { recursive: true });
+    const tmp = path.join(dossierTmp, `${transfert}.gcode`);
+    try {
+      // gcode gardé compressé sur le serveur : décompressé pour l'envoi (taille et empreinte vérifiées par l'agent)
+      const hash = crypto.createHash('sha256');
+      let taille = 0;
+      await pipeline(fs.createReadStream(source), zlib.createGunzip(),
+        async function* (flux) { for await (const m of flux) { hash.update(m); taille += m.length; yield m; } },
+        fs.createWriteStream(tmp));
+      const r = await hub.commande(d.imprimante_id, 'file.upload',
+        { fichier: nom, taille, sha256: hash.digest('hex'), transfert },
+        { user: `${req.user.email} (atelier)`, envoi: (c) => hub.envoyerFichier(c, tmp, transfert) });
+      if (!r.ok) return res.status(502).json({ erreur: r.erreur || 'envoi_impossible', detail: r.detail });
+      db.prepare('UPDATE devis SET fichier_machine = ? WHERE id = ?').run(nom, d.id);
+      journal('boutique.atelier.envoyer', { req, cible: `devis ${d.id}`, resultat: 'ok', detail: nom });
+      hub.rafraichirFichiers(d.imprimante_id).catch(() => {});
+      res.json(objetAtelier(db.prepare('SELECT * FROM devis WHERE id = ?').get(d.id)));
+    } catch (e) {
+      // agent absent, machine injoignable, transfert coupé : dit tel quel, il réessaiera
+      journal('boutique.atelier.envoyer', { req, cible: `devis ${d.id}`, resultat: 'erreur', detail: e.detail || e.message });
+      res.status(e.statut || 502).json({ erreur: e.code || 'envoi_impossible', detail: e.detail || e.message });
+    } finally {
+      await fsp.rm(tmp, { force: true });
+    }
+  }));
+
+  // le gcode tel quel, à garder ou à ouvrir dans Orca : c'est celui que la machine a reçu
+  ra.get('/atelier/objets/:id/gcode', (req, res) => {
+    const d = objetMaison(req.params.id);
+    if (!d) return res.status(404).json({ erreur: 'objet_inconnu' });
+    if (!d.gcode_chemin || !fs.existsSync(path.join(config.donnees, d.gcode_chemin))) {
+      return res.status(404).json({ erreur: 'gcode_absent' });
+    }
+    journal('boutique.atelier.gcode.lire', { req, cible: `devis ${d.id}`, resultat: 'ok' });
+    res.set({ 'Content-Type': 'text/x-gcode; charset=utf-8', 'Cache-Control': 'private, no-store',
+      'Content-Disposition': `attachment; filename="atelier-${ref(d.uuid)}.gcode"` });
+    fs.createReadStream(path.join(config.donnees, d.gcode_chemin)).pipe(zlib.createGunzip()).on('error', () => res.destroy()).pipe(res);
+  });
+
+  // Retirer un objet de l'atelier : sa publication quitte la galerie (cascade depuis le devis) et son gcode
+  // part. Les STL déposés restent, eux : ils resservent souvent, et les reverser coûte un envoi de plus.
+  // Pour seulement le cacher du site sans rien perdre, il y a /publications/:id/retrait.
+  ra.delete('/atelier/objets/:id', confirme, (req, res) => {
+    const d = objetMaison(req.params.id);
+    if (!d) return res.status(404).json({ erreur: 'objet_inconnu' });
+    if (d.statut === 'decoupe') return res.status(409).json({ erreur: 'decoupe_en_cours' });
+    decoupeur.effacer(d.id);
+    db.prepare('DELETE FROM devis WHERE id = ?').run(d.id);
+    journal('boutique.atelier.objet.supprimer', { req, cible: `devis ${d.id}`, resultat: 'ok' });
+    res.json({ ok: true });
+  });
+
   ra.get('/clients', (req, res) => {
     res.json(db.prepare(`SELECT cl.id, cl.email, cl.nom, cl.email_verifie, cl.actif, cl.cree_le,
       (SELECT count(*) FROM commandes WHERE client_id = cl.id AND essai = 0
         AND statut NOT IN ('en_attente_paiement', 'abandonnee')) commandes
-      FROM clients cl ORDER BY cl.id DESC LIMIT 500`).all());
+      FROM clients cl WHERE cl.maison = 0 ORDER BY cl.id DESC LIMIT 500`).all());
   });
 
   // L'admin, lui, voit l'identifiant interne : c'est celui de la machine chez moi, celui que l'agent
@@ -1411,8 +1797,13 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
     const bilan = { stl_supprimes: 0, devis_supprimes: 0, abandonnees: 0, rappels: 0, remboursees: 0, alertes: 0 };
     clients.purger();
 
-    // devis jamais commandés de plus de 30 jours (avec leur gcode), puis STL arrivés à expiration
-    const vieux = db.prepare('SELECT id FROM devis WHERE cree_le < ? AND reprise = 0 AND id NOT IN (SELECT devis_id FROM commande_devis)')
+    // devis jamais commandés de plus de 30 jours (avec leur gcode), puis STL arrivés à expiration.
+    // Les objets de l'atelier du gérant sont hors de cette purge : ils n'ont jamais de commande, et
+    // publications.devis_id est en ON DELETE CASCADE — sans cette exclusion, ses projets quitteraient la
+    // galerie tout seuls au bout de trente jours, gcode et chiffres compris.
+    const vieux = db.prepare(`SELECT id FROM devis WHERE cree_le < ? AND reprise = 0
+      AND id NOT IN (SELECT devis_id FROM commande_devis)
+      AND client_id NOT IN (SELECT id FROM clients WHERE maison = 1)`)
       .all(maintenant - B.stlConservationJours * JOUR);
     for (const { id } of vieux) {
       decoupeur.effacer(id);

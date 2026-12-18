@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#1a1d23">
+  <title>Atelier · Imprimantes</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icones/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="barre">
+  <div class="marque">
+    <span id="point" class="point"></span>
+    <div>
+      <h1>Imprimantes</h1>
+      <span id="agent-etat" class="muted small">connexion…</span>
+    </div>
+  </div>
+  <nav class="nav">
+    <a href="index.html">Imprimer</a>
+    <a href="suivi.html">Suivi 3D</a>
+    <a href="galerie.html">Galerie</a>
+    <a href="videos.html">Vidéos</a>
+    <a href="boutique.html">Boutique</a>
+    <a href="atelier.html" class="actif" aria-current="page">Atelier</a>
+  </nav>
+  <select id="machine" title="machine" hidden></select>
+  <span id="badge" class="badge">…</span>
+  <a id="utilisateur" class="small lien-profil" href="profil.html" title="Mon profil"></a>
+  <button id="deconnexion" class="fantome">Se déconnecter</button>
+</header>
+
+<main class="galerie">
+
+  <div id="a-atelier" hidden>
+
+    <p id="a-alerte" class="alerte small" hidden></p>
+
+    <section class="card">
+      <h2>Déposer</h2>
+      <p class="muted small">Des fichiers <b>STL</b>, binaires ou texte. Le 3MF n'est pas lu par le serveur
+        (il ne sait qu'en écrire pour la découpe) : exporte en STL. Clique un fichier pour le voir en 3D.</p>
+      <div class="row">
+        <input id="a-fichiers" type="file" accept=".stl,model/stl" multiple>
+        <span id="a-envoi" class="muted small"></span>
+      </div>
+      <div class="atelier-colonnes">
+        <div class="atelier-vue" id="a-vue"></div>
+        <div class="tableau grow">
+          <table>
+            <thead><tr><th>Fichier</th><th>Dimensions</th><th>Triangles</th><th>Objets</th><th></th></tr></thead>
+            <tbody id="t-fichiers"><tr><td colspan="5" class="muted">Chargement…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Découper</h2>
+      <p class="muted small">Coche les pièces du plateau, puis découpe : c'est la même file qu'un devis de
+        client, donc les mêmes profils d'impression. Le poids, la durée et le prix matière de la fiche
+        publique sortent de ce gcode-là — sans découpe, il n'y a rien à publier.</p>
+      <p class="muted small">« Poser sur le plateau… » ouvre la vue 3D : on déplace les pièces, on les
+        tourne, on choisit la face posée. Orca ne range alors plus rien, les pièces sont découpées là où
+        tu les as mises. Sans ça, il range le plateau lui-même, comme pour un devis de client.</p>
+      <div id="a-choix" class="atelier-choix"><p class="muted small">Dépose d'abord un fichier.</p></div>
+      <div class="row">
+        <label class="atelier-champ">Remplissage
+          <input id="a-remplissage" type="number" min="5" max="100" step="1" value="15"> %
+        </label>
+        <label class="atelier-champ">Machine
+          <select id="a-imprimante"></select>
+        </label>
+        <span class="grow"></span>
+        <button id="a-plateau" class="fantome" disabled>Poser sur le plateau…</button>
+        <button id="a-decouper" class="primaire" disabled>Découper</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Mes objets</h2>
+      <p class="muted small">« Envoyer à l'imprimante » dépose le gcode dans le dossier
+        <b class="mono">perso/</b> de la machine : il apparaît dans la page
+        <a class="lien" href="index.html">Imprimer</a>, sous « Mes pièces », et se lance de là comme
+        n'importe quel fichier. Rien n'attend si l'agent est éteint — l'envoi échoue et le dit, il suffit
+        de rappuyer.</p>
+      <p class="muted small">Publié, un objet apparaît dans la galerie du site, signé
+        « <b id="a-pseudo">…</b> ». Ses photos se déposent depuis l'onglet « Galerie du site » de la
+        Boutique, comme pour n'importe quel projet ; sans photo, sa fiche montre la vue de sa première pièce.</p>
+      <div class="tableau">
+        <table>
+          <thead><tr><th>Objet</th><th>État</th><th>Poids</th><th>Durée</th><th>Prix matière</th><th>Imprimante</th><th>Galerie</th><th></th></tr></thead>
+          <tbody id="t-objets"><tr><td colspan="8" class="muted">Chargement…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+
+</main>
+
+<!-- publier (ou renommer) un objet dans la galerie du site -->
+<dialog id="publier">
+  <form id="pub-form" method="dialog">
+    <h2 id="pub-titre">Publier dans la galerie</h2>
+    <label class="atelier-champ">Titre
+      <input id="pub-nom" maxlength="60" required placeholder="Support de casque">
+    </label>
+    <label class="row">
+      <input id="pub-partage" type="checkbox" checked>
+      <span class="small grow">Les visiteurs peuvent ouvrir ses STL dans leur atelier (les ajuster, les commander)</span>
+    </label>
+    <p id="pub-erreur" class="message erreur" hidden></p>
+    <div class="row fin">
+      <button type="button" class="fantome" id="pub-annuler">Annuler</button>
+      <button class="primaire" value="ok">Publier</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- code 2FA redemandé pour les actions sensibles (commun.js) -->
+<dialog id="confirmation">
+  <form id="conf-form" method="dialog">
+    <h2>Confirme avec ton code</h2>
+    <p class="muted small">Action sensible : saisis le code à 6 chiffres de ton application.</p>
+    <input id="conf-code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="20" required>
+    <p id="conf-erreur" class="message erreur" hidden></p>
+    <div class="row">
+      <button type="button" class="fantome grow" id="conf-annuler">Annuler</button>
+      <button class="primaire grow" value="ok">Confirmer</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toasts" class="toasts"></div>
+<script src="config.js"></script>
+<!-- marque du panneau local : servie par test-en-ligne.js seulement, donc absente d'un hébergement en ligne -->
+<script src="commun.js"></script>
+<script src="machine.js"></script>
+<script type="module" src="atelier.js"></script>
+</body>
+</html>

@@ -6,12 +6,29 @@ Deux pages qui pilotent tes machines **à travers l'API en ligne** (pas l'imprim
 | --- | --- |
 | `connexion.html` + `connexion.js` | e-mail + mot de passe, puis code 2FA (ou code de secours) |
 | `index.html` + `app.js` | page « Imprimer » : état en direct, caméra + lumière, gcodes avec miniatures, envoi, lancement sur un emplacement ACE, pause / reprise / annulation, vitesse / débit / ventilateur, ACE (fils des 4 emplacements, séchage), températures, mouvements de la buse (home, déplacements, moteurs), chargement / déchargement du filament |
+| `atelier.html` + `atelier.js` | L'atelier du gérant : déposer ses propres STL, les voir en 3D, les **poser à la main sur le plateau 3D** (`agencement.js`, le même que pour régénérer une plaque), les faire découper par le serveur, **les envoyer sur l'imprimante dans le dossier `perso/`** (ils apparaissent alors dans `index.html`, sous « Mes pièces ») et les publier dans la galerie du site, sans commande ni paiement. La découpe se fait sur le serveur visé, dont l'image porte OrcaSlicer : la page marche donc depuis n'importe quel panneau |
 | `profil.html` + `profil.js` | mon profil : changer le mot de passe, appareils connectés (et les déconnecter), nouveaux codes de secours |
 | `commun.js` | appels à l'API (jeton anti-CSRF, retour à la connexion si la session expire, code 2FA redemandé pour les actions sensibles) |
 | `style.css` | thème clair / sombre, adapté au téléphone |
 | `config.js` | **adresse de l'API** (seul fichier à régler) |
 
 Rien n'est en ligne pour l'instant : ces fichiers ne sont servis par aucun serveur.
+
+## Les ouvrir sur ce PC
+
+```
+node web_printer_admin/test-en-ligne.js          # la vraie API en ligne, et donc la vraie imprimante
+node web_printer_admin/test-en-ligne.js --local  # contre le serveur de ce PC (port 3000)
+```
+
+Puis `http://localhost:5510`.
+
+`--local` relaie vers le serveur de ce PC **et le démarre lui-même** (avec `serveur/dev.env`), puis
+l'arrête en partant : un serveur oublié, ou resté sur une version d'avant, répond `route_inconnue` à des
+pages qui, elles, sont à jour. S'il y a déjà quelque chose en écoute sur le port de l'API, il le laisse
+tranquille ; `SANS_SERVEUR=1` l'en empêche tout à fait. Sans `--local`, rien de tout ça : l'API est celle
+en ligne, comme avant.
+
 
 ## Les héberger plus tard : deux possibilités
 

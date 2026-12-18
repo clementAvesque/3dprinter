@@ -162,11 +162,12 @@ function orienter(geometrie, { echelle = 1, rotation_deg: rotation = 0, bascule_
   return { geometrie: g, points: new Float32Array(uniques), cache: new Map() };
 }
 
-async function chargerFormes(plaqueId, pieces) {
+// `urlStl` : où aller chercher le STL d'une pièce. Une plaque les sert par leur devis, l'atelier par les
+// fichiers déposés ; le reste du chargement est le même.
+async function chargerFormes(urlStl, pieces) {
   const chargeur = new STLLoader();
   const formes = await Promise.all(pieces.map(async (p) => {
-    const url = `${API}/boutique/plaques/${plaqueId}/pieces/${p.piece_id}/stl`;
-    const rep = await fetch(url, { credentials: AUTRE_ADRESSE ? 'include' : 'same-origin' });
+    const rep = await fetch(urlStl(p.piece_id), { credentials: AUTRE_ADRESSE ? 'include' : 'same-origin' });
     if (!rep.ok) throw new Error(`${p.nom} : STL illisible (${rep.status})`);
     return [p.piece_id, orienter(chargeur.parse(await rep.arrayBuffer()), p)];
   }));
@@ -221,7 +222,7 @@ export async function ouvrirAgencement(p, choisis = null) {
 
   let formes;
   try {
-    formes = await chargerFormes(p.id, pieces);
+    formes = await chargerFormes((pieceId) => `${API}/boutique/plaques/${p.id}/pieces/${pieceId}/stl`, pieces);
   } catch (e) {
     toast(`Plateau impossible à ouvrir — ${e.message}`, true);
     return null;
@@ -240,10 +241,65 @@ export async function ouvrirAgencement(p, choisis = null) {
   });
   if (!toutesConnues) ranger(places, formes, plateau, marge);
 
+  return ouvrirPlateau({
+    titre: `Plaque ${r.json.numero} — poser les pièces`, plateau, marge, formes, noms, places,
+    motValider: 'Confirmer et régénérer',
+    motSans: { texte: 'Laisser Orca ranger',
+      infobulle: 'Régénérer sans agencement : Orca range et oriente le plateau comme d\'habitude' },
+    avertir: source === 'aucune' || !toutesConnues
+      ? 'Le gcode de cette plaque ne dit pas où les pièces étaient posées : le plateau a été rangé une première fois.'
+      : null,
+  });
+}
+
+// ----------------------------------------------------------------- l'atelier du gérant
+
+// Poser les pièces d'un objet de l'atelier AVANT sa découpe : il n'y a pas encore de devis, donc pas de
+// pièces en base. Les « pièces » sont ici les fichiers déposés, et piece_id est l'identifiant du fichier
+// (atelier.js renvoie les places au serveur dans le même ordre). Le plateau part rangé : rien n'a encore
+// été posé nulle part.
+export async function ouvrirPlateauAtelier({ plateau_mm: dims, marge_mm: marge, pieces }) {
+  const plateau = [dims[0], dims[1], dims[2] || 250];
+  let formes;
+  try {
+    formes = await chargerFormes((id) => `${API}/boutique/atelier/fichiers/${id}/stl`, pieces);
+  } catch (e) {
+    toast(`Plateau impossible à ouvrir — ${e.message}`, true);
+    return null;
+  }
+  const noms = new Map(pieces.map((x) => [x.piece_id, x.nom]));
+  const places = [];
+  for (const x of pieces) for (let k = 1; k <= x.quantite; k++) {
+    places.push({ piece_id: x.piece_id, exemplaire: k, x: 0, y: 0, rot: { x: 0, y: 0, z: 0 } });
+  }
+  ranger(places, formes, plateau, marge);
+
+  return ouvrirPlateau({
+    titre: 'Poser les pièces sur le plateau', plateau, marge, formes, noms, places,
+    motValider: 'Confirmer et découper',
+    motSans: { texte: 'Laisser Orca ranger', infobulle: 'Découper sans agencement : Orca range le plateau lui-même' },
+  });
+}
+
+// ----------------------------------------------------------------- la vue
+
+// Le plateau sert deux chemins : régénérer une plaque de commande (ouvrirAgencement, plus bas) et poser
+// un objet de l'atelier avant sa découpe (ouvrirPlateauAtelier). Seules changent les données d'entrée et
+// les mots des deux boutons de droite ; la vue 3D, elle, est la même — c'est tout l'intérêt de l'avoir
+// détachée de la plaque.
+//
+//   plateau  [x, y, z] du plateau en mm     marge   bordure qu'Orca garde au bord
+//   formes   piece_id -> maillage déjà mis à l'échelle et orienté (voir orienter())
+//   noms     piece_id -> nom à afficher     places  [{ piece_id, exemplaire, x, y, rot }] déjà posées
+//   motValider, motSans : les mots des deux boutons ; avertir : ce qu'on dit à l'ouverture, ou null
+//
+// Rendu : { agencement: [...] } posé à la main, { automatique: true } pour laisser Orca ranger, ou null.
+async function ouvrirPlateau({ titre: motTitre, plateau, marge, formes, noms, places,
+  motValider, motSans, avertir = null }) {
   const boite = document.createElement('dialog');
   boite.className = 'plaque-valider agencement';
   const titre = document.createElement('h3');
-  titre.textContent = `Plaque ${r.json.numero} — poser les pièces`;
+  titre.textContent = motTitre;
   const aide = document.createElement('p');
   aide.className = 'agencement-aide';
   aide.textContent = 'Clic gauche pour choisir et déplacer une pièce, clic droit pour tourner la vue, molette pour zoomer. '
@@ -551,9 +607,8 @@ export async function ouvrirAgencement(p, choisis = null) {
     redessiner();
   });
   action('Annuler', 'fantome', null, () => fermer(null));
-  action('Laisser Orca ranger', 'fantome',
-    'Régénérer sans agencement : Orca range et oriente le plateau comme d\'habitude', () => fermer({ automatique: true }));
-  valider = action('Confirmer et régénérer', 'primaire', null, () => fermer({
+  action(motSans.texte, 'fantome', motSans.infobulle, () => fermer({ automatique: true }));
+  valider = action(motValider, 'primaire', null, () => fermer({
     agencement: places.map(({ piece_id, exemplaire, x, y, rot }) => ({ piece_id, exemplaire, x, y, rot })),
   }));
 
@@ -565,9 +620,7 @@ export async function ouvrirAgencement(p, choisis = null) {
     rendu.render(scene, camera);
   };
 
-  if (source === 'aucune' || !toutesConnues) {
-    toast('Le gcode de cette plaque ne dit pas où les pièces étaient posées : le plateau a été rangé une première fois.');
-  }
+  if (avertir) toast(avertir);
   boite.addEventListener('cancel', (e) => { e.preventDefault(); fermer(null); });
   boite.showModal();
   taille();

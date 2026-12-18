@@ -57,6 +57,10 @@ const DEFAUT = {
     // version des CGV en ligne : la date de leur dernière mise à jour (web_printer_user/front/src/pages/Cgv.vue).
     // Enregistrée avec chaque commande. À changer EN MÊME TEMPS que le texte, sinon la trace désigne la mauvaise.
     cgvVersion: '2026-12-11',
+    // Pseudo qui signe les objets déposés par le gérant lui-même (atelier du panneau admin). Chaque fiche
+    // de la galerie est signée d'un pseudo : celui-ci dit que l'objet vient de l'atelier, il ne se déguise
+    // pas en projet de client. Si un client a déjà pris ce pseudo, celui du compte maison n'est pas changé.
+    pseudoMaison: 'L\'atelier',
     prixGrammeCts: 20,                // 0,20 € par gramme de PLA
     emballageG: 50,                   // ajouté au poids des pièces pour la livraison
     livraison: [                      // poids du colis jusqu'à maxG -> prix
