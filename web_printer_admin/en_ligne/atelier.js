@@ -45,9 +45,25 @@ const ligneVide = (colonnes, texte) => {
 
 // ---------------------------------------------------------------- état du serveur
 
+// Rend false quand l'atelier n'a pas pu s'ouvrir : le démarrage s'arrête alors là, au lieu d'enchaîner
+// trois requêtes qui échoueront pour la même raison et trois messages qui disparaissent.
 async function chargerEtat() {
   const r = await api('GET', B('/atelier/etat'));
-  if (!r.ok) return toast(`Atelier : ${texteErreur(r.json)}`, true);
+  if (!r.ok) {
+    // Le serveur visé ne connaît pas ces routes : il tourne sur une version qui n'a pas l'atelier. Ça
+    // n'a rien à voir avec un réglage à corriger ici, et un « route_inconnue » tout nu envoyait
+    // chercher la panne au mauvais endroit (deux fois, 17 et 18/12). Dit en clair, et qui reste affiché.
+    const vieux = r.json?.erreur === 'route_inconnue';
+    $('a-alerte').textContent = vieux
+      ? 'Ce serveur ne connaît pas l’atelier : il tourne sur une version qui ne l’a pas encore. '
+        + 'C’est l’API que ce panneau interroge qu’il faut mettre à jour, pas cette page.'
+      : `L’atelier n’a pas pu s’ouvrir : ${texteErreur(r.json)}`;
+    $('a-alerte').hidden = false;
+    // et on retire les trois sections : des tableaux vides et des boutons qui ne peuvent rien faire
+    // donnent à croire que la page est cassée, alors que c'est le serveur qui ne suit pas
+    for (const sec of document.querySelectorAll('#a-atelier section.card')) sec.hidden = true;
+    return false;
+  }
   etat = r.json;
   $('a-pseudo').textContent = etat.pseudo || '(aucun pseudo)';
 
@@ -72,6 +88,7 @@ async function chargerEtat() {
   }
   $('a-alerte').textContent = soucis.join(' ');
   $('a-alerte').hidden = !soucis.length;
+  return true;
 }
 
 // ---------------------------------------------------------------- fichiers déposés
@@ -423,4 +440,4 @@ function ouvrirPublication(o) {
 // ---------------------------------------------------------------- démarrage
 
 $('a-atelier').hidden = false;
-chargerEtat().then(() => Promise.all([chargerFichiers(), chargerObjets()]));
+chargerEtat().then((ok) => (ok ? Promise.all([chargerFichiers(), chargerObjets()]) : null));

@@ -23,6 +23,8 @@ const MESSAGES = {
   trop_de_requetes: 'Trop de requêtes : patiente une minute.',
   agent_hors_ligne: 'L\'agent n\'est pas connecté : vérifie qu\'il tourne chez toi.',
   machine_inconnue: 'Machine inconnue.',
+  // le serveur visé n'a pas cette route : c'est une version plus ancienne que le panneau qui l'appelle
+  route_inconnue: 'Ce serveur ne connaît pas cette fonction : il n’est pas à jour.',
   non_connecte: 'Session expirée : reconnecte-toi.',
   role_insuffisant: 'Ton compte n\'a pas le droit de faire ça.',
   delai_depasse: 'La machine n\'a pas répondu à temps.',
