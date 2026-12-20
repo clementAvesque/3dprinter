@@ -144,6 +144,10 @@ l'expéditeur est une Gmail (un nom de domaine à toi, authentifié chez Brevo, 
 
 ## Mise en ligne sur un serveur à toi (VPS)
 
+Cette section décrit une installation **neuve**. Pour déplacer un serveur qui tourne déjà — avec ses
+comptes, son journal d'audit et ses commandes payées — l'ordre des opérations compte plus que
+l'installation elle-même : voir [MIGRATION-OVH.md](MIGRATION-OVH.md).
+
 1. Un serveur avec ton nom de domaine. Certificats agent pour ce nom :
    `npm run pki -- --domaine agent.ton-domaine.fr --force` (puis recopier `agent/secrets/` sur le PC de l'agent).
 2. Caddy pour l'API (HTTPS automatique) :

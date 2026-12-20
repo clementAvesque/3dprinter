@@ -10,6 +10,10 @@ serveur/pki/
 serveur/config.json
 serveur/.env
 .env
+# fichiers d'environnement produits par scripts/secrets-hote.js : ils portent la clé privée
+# de la PKI en base64. « .env » seul ne les attrape pas, le nom a un suffixe.
+.env.*
+*.env.hote
 *.pem
 *.key
 cookies.txt

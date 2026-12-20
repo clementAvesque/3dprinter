@@ -1,0 +1,69 @@
+# Lancement du serveur sur une machine à soi (VPS Debian 12, Ubuntu…), en remplacement de Fly.io.
+# Procédure complète et ordre des opérations : serveur/MIGRATION-OVH.md
+#
+#   docker compose build
+#   docker compose up -d
+#   docker compose logs -f
+#
+# L'hôte n'a besoin que de Docker : l'image est bâtie sur ubuntu:24.04 et embarque OrcaSlicer 2.5.1
+# avec ses bibliothèques, donc la distribution de l'hôte n'entre pas en jeu.
+
+services:
+  serveur:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: printer-serveur
+    container_name: printer-serveur
+    restart: unless-stopped
+
+    # Les secrets viennent d'un fichier produit par « npm run hote:secrets » puis complété à la main
+    # (clés Stripe, courriel, code de remise en main propre). Il n'est jamais versionné.
+    env_file:
+      - serveur/.env.hote
+
+    environment:
+      API_HOTE: "0.0.0.0"          # écoute dans le conteneur ; l'exposition est réglée par "ports"
+      API_PORT: "3000"
+      AGENT_HOTE: "0.0.0.0"
+      AGENT_PORT: "8443"
+      DONNEES: /data
+      URL_SITE: "https://printable-3d.fr"
+      # Caddy est devant l'API et pose X-Forwarded-For : un seul intermédiaire de confiance.
+      TRUST_PROXY: "1"
+      #
+      # /!\ NE PAS ajouter ENTETE_IP_CLIENT ni AGENT_PROXY_PROTOCOL. Ils sont dans fly.toml parce que
+      # c'était Fly qui écrivait l'en-tête et parlait le PROXY protocol. Ici personne ne les écrit :
+      # les reprendre ferait lire une IP vide pour chaque visiteur, donc un journal d'audit et des
+      # limites de débit faux, sans la moindre erreur dans les traces. Voir MIGRATION-OVH.md §2.
+
+    ports:
+      # API : accessible seulement depuis l'hôte, Caddy s'en charge et fournit le HTTPS.
+      - "127.0.0.1:3000:3000"
+      # WebSocket de l'agent : doit être joignable depuis l'extérieur. Pas de proxy devant — c'est Node
+      # qui termine le TLS et vérifie le certificat client (mTLS), Caddy n'a rien à y voir.
+      - "8443:8443"
+
+    volumes:
+      # Comptes, journal d'audit, boutique (SQLite), STL, gcode, photos et caches d'aperçus.
+      # À sauvegarder toutes les nuits. Chemin de l'hôte réglable par DONNEES_HOTE.
+      - ${DONNEES_HOTE:-/srv/printer/data}:/data
+
+    # /sante est la même sonde que celle de fly.toml. L'image n'a ni curl ni wget : seulement le binaire
+    # node, copié depuis node:22-slim.
+    healthcheck:
+      test: ["CMD", "node", "-e",
+             "fetch('http://127.0.0.1:3000/sante').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+    # Pas de mem_limit ici, volontairement : plafonner la mémoire plafonne aussi l'usage de la mémoire
+    # d'échange, et c'est exactement ce qui faisait tuer Orca sur un STL de 958 000 triangles. Le swap
+    # se règle sur l'HÔTE (2 Go), pas dans le conteneur — comme swap_size_mb le faisait sur Fly.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
