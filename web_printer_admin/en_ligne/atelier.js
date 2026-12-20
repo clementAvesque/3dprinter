@@ -175,7 +175,11 @@ function afficherChoix() {
     coche.type = 'checkbox';
     coche.dataset.fichier = f.id;
     coche.addEventListener('change', () => { oublierPlateau(); majBouton(); });
-    const nombre = (classe, valeur, min, max, pas, suffixe) => {
+    // `intitule` n'est pas une politesse d'accessibilite : le champ du nombre d'exemplaires portait un
+    // « × » seul, entre « taille » et « ° bascule ». Un symbole nu au milieu de deux champs nommes ne se
+    // lit pas — on peut avoir la page sous les yeux sans voir qu'on peut demander dix exemplaires. Le
+    // mot est donc ecrit, et chaque champ dit au survol ce qu'il regle et entre quelles bornes.
+    const nombre = (classe, valeur, min, max, pas, suffixe, intitule) => {
       const bloc = el('span', 'atelier-champ');
       const input = el('input');
       input.type = 'number';
@@ -184,13 +188,17 @@ function afficherChoix() {
       input.min = min;
       input.max = max;
       input.step = pas;
+      input.title = intitule;
+      input.setAttribute('aria-label', intitule);
       // quantite, taille ou bascule changee : les places posees ne correspondent plus a ces pieces-la
       input.addEventListener('change', oublierPlateau);
       bloc.append(input, el('span', 'muted small', suffixe));
       return bloc;
     };
     ligne.append(coche, el('span', 'grow', f.nom.replace(/\.stl$/i, '')),
-      nombre('q', 1, 1, 50, 1, '×'), nombre('e', 1, 0.001, 1000, 0.1, 'taille'), nombre('b', 0, -360, 360, 90, '° bascule'));
+      nombre('q', 1, 1, 50, 1, 'exemplaires', "Nombre d'exemplaires a imprimer (1 a 50)"),
+      nombre('e', 1, 0.001, 1000, 0.1, 'taille', 'Facteur de taille (1 = la taille du fichier)'),
+      nombre('b', 0, -360, 360, 90, '° bascule', 'Bascule en degres : choisit la face posee sur le plateau'));
     return ligne;
   }));
   majBouton();
