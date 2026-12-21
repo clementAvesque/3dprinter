@@ -1,4 +1,4 @@
-// Test local du site avec la VRAIE API en ligne (Fly) et donc ta vraie imprimante (via ton agent).
+// Test local du site avec la VRAIE API en ligne (le VPS OVH) et donc ta vraie imprimante (via ton agent).
 //
 //   node web_printer_admin/test-en-ligne.js           puis ouvre  http://localhost:5510
 //   node web_printer_admin/test-en-ligne.js --local   contre le serveur de CE PC (port 3000), qu'il
@@ -9,7 +9,7 @@
 // l'empêcher même en local (serveur déjà lancé ailleurs, ou qu'on veut suivre dans sa propre fenêtre).
 //
 // Les pages de web_printer_admin/en_ligne sont servies ici, et tout ce qui commence par /api/v1 est relayé tel quel
-// vers l'API Fly. Pour le navigateur, site et API ont la même adresse (localhost:5510) : le cookie de session
+// vers l'API en ligne. Pour le navigateur, site et API ont la même adresse (localhost:5510) : le cookie de session
 // reste en SameSite=Strict, aucun réglage à changer sur le serveur, rien n'est déployé.
 //
 // Sécurité : écoute uniquement sur 127.0.0.1 (invisible depuis le réseau), et le relais refuse toute requête
@@ -21,10 +21,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
-// L'API est celle en ligne (Fly), et donc la vraie imprimante : c'est à ça que sert ce relais. « --local »
+// L'API est celle en ligne (le VPS OVH), et donc la vraie imprimante : c'est à ça que sert ce relais. « --local »
 // (ou API=…, ou serveur/dev.env) vise le serveur de ce PC à la place, pour travailler sur son propre code.
 const API = new URL(process.env.API
-  || (process.argv.includes('--local') ? 'http://127.0.0.1:3000' : 'https://passerelle-printer-server.fly.dev'));
+  || (process.argv.includes('--local') ? 'http://127.0.0.1:3000' : 'https://printable-3d.fr'));
 const PORT = Number(process.env.PORT || 5510);
 const LOCAL = `http://localhost:${PORT}`;
 // autres adresses autorisées à utiliser ce relais, séparées par des virgules : par exemple l'adresse HTTPS

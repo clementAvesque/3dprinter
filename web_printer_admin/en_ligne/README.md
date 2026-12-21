@@ -42,9 +42,9 @@ app.use(express.static(path.join(__dirname, '..', 'site'), { extensions: ['html'
 puis ajouter `COPY serveur/site ./site` au `Dockerfile`. Site et API ont alors la même adresse : le cookie de
 session reste en `SameSite=Strict`, aucun réglage CORS, protection maximale.
 
-**2. Ailleurs (Vercel, autre domaine)** : `config.js` → `window.API_BASE = 'https://passerelle-printer-server.fly.dev'`.
+**2. Ailleurs (Vercel, autre domaine)** : `config.js` → `window.API_BASE = 'https://printable-3d.fr'`.
 Le navigateur protège alors l'API contre les autres sites ; pour que celui-ci passe, il faut sur le serveur :
-- `fly secrets set ORIGINE_SITE=https://ton-site.vercel.app` (autorise cette seule origine, avec cookies) ;
+- `ORIGINE_SITE=https://ton-site.vercel.app` dans `serveur/.env.hote` sur le VPS (autorise cette seule origine, avec cookies) ;
 - un cookie de session en `SameSite=None` (au lieu de `Strict`) ;
 - `Cross-Origin-Resource-Policy: cross-origin` sur les miniatures et la caméra (sinon les images sont bloquées).
 
