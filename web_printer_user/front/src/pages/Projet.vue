@@ -9,6 +9,9 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useGalerie } from '../stores/galerie.js';
 import { euros, grammes, duree, dimensions, enFrancais, nbPieces, plusGrande } from '../contenu/formats.js';
+// Les mêmes catalogues que la fenêtre de l'atelier et la page des pièces de rechange : une seule liste
+// (contenu/catalogues.js), sans quoi les trois endroits finiraient par ne plus dire la même chose.
+import { CATALOGUES } from '../contenu/catalogues.js';
 
 const route = useRoute();
 const routeur = useRouter();
@@ -115,6 +118,29 @@ watch(() => route.params.id, charger);
       </p>
     </section>
 
+    <section>
+      <div class="section-tete">
+        <h2>Où trouver des fichiers STL</h2>
+        <p class="etiquette">Catalogues — accès libre</p>
+      </div>
+      <p>
+        Pas encore de fichier à faire imprimer ? Ces catalogues publics en proposent des milliers,
+        gratuitement. Télécharge le modèle au format <b>.stl</b>, puis dépose-le dans l'atelier.
+      </p>
+      <div class="references">
+        <article v-for="(c, i) in CATALOGUES" :key="c.hote" class="reference">
+          <span class="index">S-0{{ i + 1 }}</span>
+          <h3><a class="lien" :href="c.url" target="_blank" rel="noopener noreferrer">{{ c.nom }}</a></h3>
+          <p>{{ c.quoi }}</p>
+          <p class="hote">{{ c.hote }}</p>
+        </article>
+      </div>
+      <p class="discret">
+        Ces sites ne sont pas les nôtres. Pense à regarder la licence du modèle : certaines interdisent
+        l'usage commercial ou la revente de l'objet imprimé.
+      </p>
+    </section>
+
     <section class="bande final">
       <h2>{{ projet.ajustable ? 'Faire imprimer la même pièce' : 'Faire imprimer ta pièce' }}</h2>
       <p v-if="projet.ajustable">
@@ -180,4 +206,12 @@ watch(() => route.params.id, charger);
    un écran de 375 — toute la page défilait alors latéralement. « anywhere », lui, compte dans ce calcul.
    Les deux autres colonnes sont des chiffres courts : elles n'ont pas à se couper. */
 .tableau td:first-child, .tableau th:first-child { overflow-wrap: anywhere; }
+
+/* Catalogues de modèles : même présentation que les références des pages guides (grille « .references »,
+   qui passe seule de trois colonnes à une). Le nom du site porte le lien ; « inline-flex » et la hauteur
+   minimale lui donnent les 44 px de cible tactile qu'un lien dans un titre n'a pas. L'hôte est écrit
+   sous la description, en mono, comme sur /pieces-de-rechange-3d : on voit où le lien mène avant de
+   cliquer, ce qui compte pour une sortie vers un site qui n'est pas le nôtre. */
+.reference h3 a { display: inline-flex; align-items: center; min-height: 44px; }
+.hote { font-family: var(--mono); font-size: 11px; color: var(--discret); }
 </style>
