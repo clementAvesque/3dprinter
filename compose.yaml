@@ -28,7 +28,20 @@ services:
       AGENT_HOTE: "0.0.0.0"
       AGENT_PORT: "8443"
       DONNEES: /data
-      URL_SITE: "https://printable-3d.fr"
+
+      # /!\ DEUX VALEURS SELON LA PHASE, et se tromper fait perdre une soirée.
+      #
+      # src/api.js redirige en 301 toute page dont l'en-tête Host ne vaut pas URL_SITE (sauf /sante et
+      # /api/). Pendant les essais, le site tourne ici mais URL_SITE vaut encore l'adresse publique, qui
+      # pointe toujours sur l'ancien hébergeur : chaque page essayée depuis le nom de test est renvoyée
+      # vers l'ANCIEN serveur. On croit vérifier le nouveau, on regarde le vieux, et tout a l'air parfait.
+      #
+      #   phase d'essai  : URL_SITE = l'adresse par laquelle TU essaies (ex. https://api.ton-domaine.fr)
+      #   après bascule  : URL_SITE = l'adresse publique de la boutique
+      #
+      # Réglable par la variable URL_SITE de l'hôte pour ne pas avoir à rouvrir ce fichier.
+      URL_SITE: "${URL_SITE:?il faut poser URL_SITE : nom d essai avant la bascule, adresse publique apres}"
+
       # Caddy est devant l'API et pose X-Forwarded-For : un seul intermédiaire de confiance.
       TRUST_PROXY: "1"
       #

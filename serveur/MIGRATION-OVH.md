@@ -9,6 +9,83 @@ Motif de la migration : ~20 €/mois sur Fly contre ~5 €/mois sur un VPS, soit
 
 ---
 
+## 0. Où on en est — 20 décembre 2026
+
+**Fait, et vérifié :**
+
+- VPS Debian 12 chez OVH (2 cœurs, 3,8 Go, 2 Go d'échange) : mot de passe SSH fermé, échange en place.
+- Serveur construit et lancé, `https://api.printable-3d.fr` servi par Caddy avec certificat Let's Encrypt.
+- Empreinte du certificat serveur **identique** à celle qu'attend l'agent du Raspberry.
+- Découpe lourde mesurée : 998 000 triangles en **52 s**, pic 1 266 Mo (voir §1).
+- Données migrées : instantané `VACUUM INTO` de la base (les douze tables concordent, intégrité `ok`)
+  et 791 Mo de fichiers, **382 fichiers des deux côtés**, empreinte de la base identique à l'arrivée.
+- Le VPS sert le vrai contenu : la galerie affiche bien les 4 publications.
+- Les six secrets transférés de Fly au VPS sans transiter par un écran : Stripe (clé **restreinte**,
+  `rk_`) et son webhook, la clé Brevo, l'expéditeur, le gabarit, le code de remise en main propre.
+  `FLY_API_TOKEN` et `WORKER_SECRET` sont **restés derrière** : c'est le couple qui activait la machine
+  de découpe à la demande, désormais inutile (§1).
+
+**Bascule faite le 20/12/2026 :**
+
+- Instantané final pris sur Fly, machine arrêtée, base installée sur le VPS. **Aucune donnée métier
+  perdue** : commandes, devis, clients, factures et événements Stripe identiques de part et d'autre.
+- `COURRIEL_MODE` passé à `brevo` : les courriels partent pour de vrai.
+- `URL_SITE` passé à `https://printable-3d.fr`, et le bloc apex activé dans le Caddyfile. Certificats
+  Let's Encrypt obtenus pour l'apex **et** pour `www`.
+- Enregistrements `A` **et `AAAA`** de l'apex et de `www` repointés sur le VPS.
+- Les `AAAA` ont d'abord été oubliés, ce qui a mis le site à terre une heure durant alors que le serveur
+  répondait parfaitement. Corrigés le jour même. **Lire §3.5 avant toute migration future** : c'est la
+  leçon la plus chère de celle-ci.
+- **Agent du Raspberry reconnecté** le 20/12/2026 à 17h25, après avoir porté `config.json` et `secrets/`
+  du dépôt sur la machine (`agent/exporter-raspberry.sh`, puis déballage dans `~/imprimantes`). Vérifié
+  des deux côtés : `authentifié auprès du serveur, 1 machine(s)` dans son journal, liaison `ESTABLISHED`
+  sur le 8443 **vue de l'intérieur du conteneur**, et `agent-maison` enrôlé non révoqué en base, avec la
+  clé publique du dépôt.
+- **Panneau admin repointé** : il n'est hébergé nulle part, tu l'ouvres par le relais local
+  `web_printer_admin/test-en-ligne.js`, dont la cible par défaut était codée en dur sur Fly. Depuis la
+  bascule il renvoyait `api_injoignable / ENOTFOUND passerelle-printer-server.fly.dev` — **le nom `.fly.dev`
+  cesse de résoudre dès que l'application est éteinte**, il ne tombe pas simplement en erreur de connexion.
+  C'est la même cause que les `Name or service not known` de l'agent avant sa mise à jour.
+- **Webhook Stripe repointé** sur `https://printable-3d.fr/api/stripe/webhook`, par l'API Stripe sur le
+  point de terminaison existant `we_1UkTl6…` — **surtout pas en en créant un nouveau**, ce qui aurait
+  donné un secret de signature différent de celui en place et fait refuser tous les paiements. Confirmé
+  en relisant la configuration chez Stripe : `enabled`, les trois événements attendus.
+
+**Ce qui reste :**
+
+- Fly à garder éteint une semaine avant suppression — son volume est le filet de sécurité (§6).
+
+### Chercher la liaison de l'agent au mauvais endroit
+
+`sudo ss -tn` **sur l'hôte ne montre pas** la connexion de l'agent : le trafic du 8443 est redirigé par
+iptables directement dans l'espace réseau du conteneur, dont la table des sockets de l'hôte ne porte rien.
+J'ai conclu deux fois de suite que l'agent n'était pas connecté alors qu'il l'était. Il faut regarder de
+l'intérieur :
+
+```sh
+sudo docker compose exec -T serveur sh -c 'cat /proc/net/tcp'
+#   colonnes : 2=local 3=distant 4=etat ; 0A=ecoute, 01=etablie ; 20FB=8443
+```
+
+### Pourquoi les deux serveurs ne peuvent pas tourner ensemble
+
+`commandes.id` est un `INTEGER PRIMARY KEY` : SQLite attribue `max(id) + 1`. Deux serveurs vivants sur
+deux copies divergentes de la même base donneraient **le même numéro à deux commandes différentes**, et
+la fusion d'après serait ingérable — deux commandes n° 16 sans moyen de les départager.
+
+La redirection canonique de `api.js` ne protège pas de ça : elle épargne `/api/` et ne vaut que pour les
+`GET`, donc un paiement en vol atteindrait quand même le serveur sur lequel il tombe.
+
+Donc **Fly s'arrête au moment de la bascule**, et pendant au plus une heure les visiteurs dont le
+résolveur a encore l'ancienne adresse en cache ne joignent plus le site. On échange de la disponibilité
+contre de l'intégrité : c'est le bon sens du compromis, les données ne se réparent pas, une heure
+d'indisponibilité si. À faire donc à une heure creuse.
+
+Le volume de Fly survivant à l'arrêt de la machine, une commande tombée juste avant la coupure reste
+récupérable en redémarrant la machine : rien n'est perdu, seulement décalé.
+
+---
+
 ## 1. À lire avant de décider : la découpe des grosses pièces
 
 C'est le seul vrai point d'architecture, et il ne se voit pas dans la facture.
@@ -43,6 +120,18 @@ Les deux points durs, tirés de l'historique du projet :
   lentement — mais **je ne l'ai pas mesuré**, et personne ne peut l'affirmer avant d'avoir essayé avec
   un vrai gros STL.
 
+> **Mesure faite le 20/12/2026 sur le VPS (2 cœurs, 3,8 Go, 2 Go d'échange).** Maillage synthétique de
+> 998 000 triangles / 47,6 Mo — soit la taille de la pièce du devis 32 — surface accidentée, découpé avec
+> les arguments exacts de `orca-noyau.js` :
+>
+> | durée | pic mémoire | échange utilisé | gcode | sortie |
+> |---|---|---|---|---|
+> | **52 s** | 1 266 Mo | 9 Mo | 65 Mo | code 0 |
+>
+> Sur Fly, cette pièce-là n'aboutissait pas du tout. La découpe locale sur ce VPS suffit donc largement,
+> et la machine à la demande n'a pas de raison d'être ici. Réserve : c'était un maillage synthétique, pas
+> le fichier du devis 32 lui-même, et le gcode produit n'a pas été relu (ni poids, ni segments vérifiés).
+
 **Donc : avant de résilier Fly, découpe la pièce du devis 32 sur le VPS.** C'est le cas le plus dur que
 le projet ait rencontré. Si elle passe, la migration est sans risque fonctionnel. Si elle ne passe pas,
 il faudra soit un VPS plus gros, soit garder une porte pour les grosses découpes — et l'économie n'est
@@ -72,9 +161,9 @@ et `DONNEES` (adapté au chemin du VPS).
 
 ---
 
-## 3. Les quatre choses qui cassent en silence
+## 3. Les six choses qui cassent en silence
 
-Aucune des quatre ne provoque d'erreur visible sur le site. C'est ce qui les rend dangereuses.
+Aucune des cinq ne provoque d'erreur visible sur le site. C'est ce qui les rend dangereuses.
 
 ### 3.1 Le certificat de l'agent — tes imprimantes décrochent
 
@@ -101,7 +190,53 @@ vérifier que `STRIPE_SECRET_WEBHOOK` correspond bien au point de terminaison ut
 `swap_size_mb = 2048` dans `fly.toml` est une ligne de configuration Fly ; sur un VPS elle n'existe pas.
 Sans swap, les grosses découpes se font tuer. Voir §1.
 
-### 3.4 La clé de l'autorité — à ne pas emporter
+### 3.4 La redirection canonique — tu essaies le neuf et tu regardes le vieux
+
+Celle-ci est la plus retorse, parce qu'elle fait croire que tout marche.
+
+`src/api.js` renvoie un **301 vers `URL_SITE`** toute requête GET ou HEAD dont l'en-tête `Host` ne vaut
+pas `URL_SITE`. C'est voulu : le site répondait sur trois noms pour un contenu identique, et la balise
+canonique n'est qu'un indice que les moteurs peuvent ignorer. Seuls `/sante` et `/api/` y échappent.
+
+Conséquence pendant les essais : le serveur tourne sur le VPS, mais `URL_SITE` vaut encore l'adresse
+publique, laquelle pointe toujours sur l'ancien hébergeur. Chaque page demandée au nom d'essai est donc
+**renvoyée vers l'ancien serveur**. Les pages s'affichent, elles sont justes, tout a l'air parfait — on
+vérifie le nouveau serveur et on regarde le vieux. Et comme `/sante` est exempté, la sonde, elle, répond
+bien depuis le VPS : la contradiction ne saute pas aux yeux.
+
+Donc, deux valeurs selon la phase, et c'est [compose.yaml](../compose.yaml) qui l'exige désormais plutôt
+que de prendre une valeur par défaut :
+
+| phase | `URL_SITE` |
+|---|---|
+| essais, avant bascule | le nom par lequel **tu** essaies, p. ex. `https://api.ton-domaine.fr` |
+| après bascule du DNS | l'adresse publique de la boutique |
+
+Pour savoir lequel des deux serveurs t'a répondu, le plus sûr n'est pas de regarder la page : c'est de
+lire l'en-tête `server:`. Tant que Fly répond, il s'annonce.
+
+### 3.5 Les enregistrements IPv6 — le site paraît mort alors qu'il tourne
+
+**C'est ce qui est arrivé le 20/12/2026, et ça a coûté une panne.** La zone ne contient pas que des
+enregistrements `A` : `printable-3d.fr` et `www` portaient aussi un `AAAA` vers l'IPv6 de l'ancien
+hébergeur. Changer les `A` sans toucher aux `AAAA` ne déplace rien pour la majorité des visiteurs : les
+navigateurs **préfèrent l'IPv6**, partent donc vers l'ancienne machine éteinte, et échouent sans jamais
+essayer l'IPv4. Le serveur neuf répond parfaitement pendant ce temps.
+
+Il faut donc corriger **quatre** entrées, pas deux : `A` et `AAAA`, pour l'apex et pour `www`.
+L'IPv6 du VPS se lit avec `ip -6 addr show scope global`.
+
+**Et surtout : vérifier avec un outil qui distingue « aucun enregistrement » de « aucune réponse ».**
+L'erreur de ce jour-là vient de là — une sortie vide prise pour une absence. Sous Windows :
+
+```powershell
+Resolve-DnsName printable-3d.fr -Type A_AAAA -Server dns200.anycast.me -DnsOnly
+```
+
+`-DnsOnly` court-circuite le cache local, et interroger le serveur qui fait autorité évite les réponses
+périmées. Interroger **les deux** serveurs de noms de la zone, au cas où ils divergeraient.
+
+### 3.6 La clé de l'autorité — à ne pas emporter
 
 `pki/ca.key.pem` ne doit **pas** se retrouver sur le VPS. Elle ne sert qu'à émettre des certificats, et
 sa place est hors ligne. C'est déjà écrit dans le README, mais c'est exactement le genre de fichier qu'un
@@ -120,6 +255,19 @@ L'ordre est choisi pour qu'aucune étape avant la §4.3 ne touche la production.
 donc l'hôte n'a besoin que d'un noyau Linux récent et de Docker. **Debian 12 (bookworm)** convient très
 bien, et son noyau 6.1 fait tourner des conteneurs Ubuntu 24.04 sans réserve. Les commandes ci-dessous
 sont écrites pour Debian 12.
+
+> **Les étapes 2, 3 et la fin de la 5 sont automatisées.** Le clone reste à faire d'abord — le script
+> vit dans le dépôt, il ne peut pas l'amener. Ensuite, un seul appel enchaîne Docker, le swap, le dossier
+> des données, la construction et le démarrage :
+>
+> ```sh
+> bash serveur/scripts/installer-vps.sh https://api.ton-domaine.fr
+> ```
+>
+> Il se relance sans rien casser, et refuse de continuer si `serveur/.env.hote` manque ou si l'adresse
+> donnée est l'adresse publique (§3.4). Il ne touche **ni aux données, ni au DNS, ni à Stripe, ni au
+> pare-feu** : ces étapes-là restent à la main, plus bas. Le détail qui suit reste utile pour comprendre
+> ce qu'il fait, et pour le faire soi-même le jour où il échoue.
 
 1. Commander le VPS. Vérifier la mémoire (§1) : 2 Go au strict minimum, 4 Go confortable.
 
@@ -165,6 +313,8 @@ sont écrites pour Debian 12.
    ```sh
    sudo mkdir -p /srv/printer/data
    cd /srv/printer/src && docker compose build
+   # URL_SITE = le nom par lequel TU essaies, pas encore l'adresse publique (§3.4)
+   echo 'URL_SITE=https://api.ton-domaine.fr' >> .env
    docker compose up -d && docker compose logs -f
    ```
 
@@ -176,10 +326,28 @@ sont écrites pour Debian 12.
 
 ### 4.2 Préparer les secrets et la PKI
 
-7. **Sur ton PC**, pas sur le VPS — c'est là que vit la PKI :
+7. **Sur ton PC**, pas sur le VPS — c'est là que vit la PKI.
+
+   **Sauvegarder d'abord, et hors du dépôt.** Le script réécrit `serveur/pki/` et `agent/secrets/` : ce
+   sont les certificats qui correspondent à ce qui tourne en ligne aujourd'hui. Les perdre ne coupe rien
+   tout de suite — le serveur en ligne et le Pi gardent leurs copies — mais tu perdrais le moyen de
+   revenir en arrière, et un `npm run fly:secrets` lancé plus tard pousserait la NOUVELLE autorité sur
+   l'ancien hébergeur, ce qui couperait l'agent pour de bon.
 
    ```sh
-   cd serveur && npm run hote:secrets -- --domaine agent.ton-domaine.fr
+   # depuis la racine du dépôt. Sous Git Bash, écrire la destination en /c/... : le tar de Windows ne
+   # développe pas « ~ », et celui de Git Bash prend « C: » pour le nom d'une machine distante.
+   tar czf /c/Users/<toi>/pki-avant-ovh.tar.gz serveur/pki agent/secrets agent/config.json
+   ```
+
+   Doit contenir douze fichiers : les quatre de `serveur/pki/`, les six de `agent/secrets/` et
+   `agent/config.json`. Vérifie-le (`tar tzf`) plutôt que de supposer — c'est une sauvegarde qui ne sert
+   qu'un seul jour, celui où tout va mal.
+
+   Ensuite seulement :
+
+   ```sh
+   cd serveur && npm run hote:secrets -- --domaine api.ton-domaine.fr
    ```
 
    Refait la PKI pour le nouveau nom, repointe `agent/config.json` en gardant l'ancienne adresse, et écrit
@@ -207,8 +375,16 @@ pendant la copie serait perdue.
     hors ligne : c'est voulu, c'est ce qui garantit qu'aucun paiement ne tombe entre les deux serveurs.
 13. Copier `/data` depuis le volume Fly (`fly ssh sftp get`, ou une archive). Copier le dossier entier :
     il contient les bases, les STL, les gcode, les photos et les caches.
-14. Vérifier à l'arrivée : `sqlite3 serveur.db "PRAGMA integrity_check;"` et la même chose sur
-    `boutique.db`. Comparer les tailles de fichiers et le nombre de commandes.
+14. Vérifier à l'arrivée : `PRAGMA integrity_check`. Il n'y a **qu'une seule base**, `/data/serveur.db`
+    (relevé du 20/12/2026 : 972 Ko, plus un journal d'écriture `serveur.db-wal` de 2,3 Mo).
+
+    **Le journal d'écriture est le piège de cette étape.** En mode WAL, les écritures récentes vivent dans
+    `serveur.db-wal` et pas encore dans `serveur.db` : copier la base seule perdrait ce qu'il contient.
+    Soit on arrête proprement le serveur avant — la fermeture reverse le journal dans la base — soit on
+    prend un instantané cohérent sans rien arrêter avec `VACUUM INTO`. La seconde méthode est préférable :
+    elle ne coupe pas la boutique et donne un fichier unique, sans journal à transporter.
+
+    Comparer ensuite le nombre de commandes par statut avec le relevé fait avant la copie.
 15. Démarrer le serveur sur le VPS avec ces données, **sans** encore basculer le DNS. Le tester par son
     IP ou un nom temporaire.
 
@@ -239,7 +415,7 @@ pendant la copie serait perdue.
 
 Tant que l'app Fly existe et que son volume est intact : remettre le DNS, redémarrer la machine Fly,
 repointer le webhook Stripe, remettre l'ancien `agent/config.json` et les anciens secrets du Pi (les
-garder de côté avant l'étape 10). D'où l'intérêt de ne rien détruire avant une semaine de marche normale.
+sauvegardés à l'étape 7). D'où l'intérêt de ne rien détruire avant une semaine de marche normale.
 
 Le point irréversible n'est pas le DNS, c'est **la première commande payée sur le VPS** : à partir de là,
 revenir en arrière veut dire rapporter cette commande dans l'ancienne base.
