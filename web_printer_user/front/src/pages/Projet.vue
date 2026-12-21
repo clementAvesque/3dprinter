@@ -154,11 +154,13 @@ watch(() => route.params.id, charger);
 .photo-piece img { width: 100%; height: auto; max-height: 70vh; object-fit: contain;
   border: 1px solid var(--filet); background: var(--panneau); }
 .photo-piece figcaption { font-family: var(--mono); font-size: 11px; color: var(--discret); line-height: 1.5; }
-/* une pièce par bouton, quand le projet en compte plusieurs : cliquer change la vue montrée */
+/* une pièce par bouton, quand le projet en compte plusieurs : cliquer change la vue montrée.
+   « min-height: 0 » les ramenait à 37 px de haut : lisibles à la souris, trop maigres au doigt. Ils
+   gardent le corps mono de 12 px, mais la hauteur minimale de 44 px que le site se donne partout. */
 .choix-piece { display: flex; flex-wrap: wrap; gap: 8px; }
 .choix-piece button {
   border: 1px solid var(--filet); background: transparent; color: var(--texte);
-  padding: 8px 14px; min-height: 0; font-family: var(--mono); font-size: 12px; font-weight: 400; cursor: pointer;
+  padding: 8px 14px; min-height: 44px; font-family: var(--mono); font-size: 12px; font-weight: 400; cursor: pointer;
 }
 .choix-piece button.actif { border-color: var(--encre); background: var(--encre); color: var(--fond); }
 
@@ -170,4 +172,12 @@ watch(() => route.params.id, charger);
 }
 .choix-photo button.actif { border-color: var(--accent); outline: 1px solid var(--accent); }
 .choix-photo img { width: 96px; height: 72px; object-fit: cover; display: block; }
+
+/* Tableau des pièces : le nom d'une pièce est celui du fichier déposé par son auteur, donc un mot
+   d'un seul tenant qui peut dépasser la largeur d'un téléphone (« corps_du_boitier_version_v2.stl »).
+   Le « overflow-wrap: break-word » du site ne suffit pas ici : il coupe le mot à l'affichage mais ne
+   réduit pas la largeur minimale de la colonne, et le tableau poussait la page à 496 px de large dans
+   un écran de 375 — toute la page défilait alors latéralement. « anywhere », lui, compte dans ce calcul.
+   Les deux autres colonnes sont des chiffres courts : elles n'ont pas à se couper. */
+.tableau td:first-child, .tableau th:first-child { overflow-wrap: anywhere; }
 </style>

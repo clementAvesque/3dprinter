@@ -388,8 +388,17 @@ input:not([type=range]):focus, select:focus, textarea:focus { border-color: var(
 caption { text-align: left; padding: 12px 14px 12px 0; }
 .fiche caption { padding: 12px 14px; border-bottom: 1px solid var(--filet); }
 
-/* fil d'Ariane : « PRINTABLE 3D / PRIX » */
-.fil { display: flex; gap: 8px; align-items: center; }
+/* fil d'Ariane : « PRINTABLE 3D / PRIX »
+   Il passe à la ligne. Les pages écrites finissent par un libellé court, mais celui d'un projet de la
+   galerie est le titre que son auteur a donné à sa pièce : sans « wrap », la ligne ne débordait pas —
+   elle écrasait ses propres maillons, et « PRINTABLE 3D » se cassait en deux sur un téléphone pour
+   faire de la place au titre. Chaque maillon garde maintenant sa largeur et descend d'une ligne.
+
+   Il prend aussi toute la largeur offerte. Le fil est un « p » posé dans « .page-contenu », qui borne
+   ses paragraphes à 68 ch — soit 449 px au corps mono de 11 px. C'est la bonne mesure pour une phrase
+   à lire, pas pour un chemin : sur un grand écran, le titre d'un projet retombait à la ligne alors
+   que la page en offrait 1 360. */
+.fil { display: flex; flex-wrap: wrap; column-gap: 8px; row-gap: 2px; align-items: center; max-width: none; }
 .fil, .fil a { font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--discret); }
 .fil a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--filet); }
 .fil a:hover { color: var(--encre); }
@@ -562,7 +571,12 @@ caption { text-align: left; padding: 12px 14px 12px 0; }
   .accroche figure, .accroche .panneau { border-left: 0; border-top: 1px solid var(--encre); }
   .avec-sommaire { grid-template-columns: minmax(0, 1fr); gap: 40px; }
   .sommaire { position: static; }
-  .chiffre { border-left: 0; border-top: 1px solid var(--filet); padding-left: 0; }
+  /* Une cellule par ligne. La règle qui suit remplace le filet de gauche par un filet du dessus et
+     efface celui de la première : elle ne se lit juste qu'en une colonne. Or la grille restait en
+     « auto-fit, minmax(190px) » et faisait encore trois colonnes sur une tablette — les quatre
+     chiffres s'y posaient en 3 + 1, chacun sous un bout de filet, et le quatrième pendait seul. */
+  .chiffres { grid-template-columns: minmax(0, 1fr); }
+  .chiffre { border-left: 0; border-top: 1px solid var(--filet); padding-left: 0; padding-right: 0; }
   .chiffre:first-child { border-top: 0; }
   .etape, .etape + .etape { padding: 32px 0 20px 0; }
   .etape::after, .etape + .etape::after { left: 14px; right: 0; }
@@ -585,6 +599,11 @@ caption { text-align: left; padding: 12px 14px 12px 0; }
 @media (max-width: 560px) {
   body { font-size: 16px; }
   .marque span { display: none; }
+
+  /* Les maillons du fil d'Ariane font 18 px de haut : un doigt les rate. Le creux ajouté ici porte la
+     zone touchable à 44 px, et la marge négative le reprend — la ligne garde donc la hauteur qu'elle
+     avait, seule la cible grandit. */
+  .fil a { padding-block: 13px; margin-block: -13px; }
 
   /* tableaux : plus serrés, pour que les cinq colonnes tiennent sans rogner une valeur */
   :where(.page-contenu) table, .tableau, .fiche table { font-size: 12px; }
