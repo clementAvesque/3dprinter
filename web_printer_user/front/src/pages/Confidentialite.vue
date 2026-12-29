@@ -7,7 +7,7 @@
 // (boutique.stlConservationJours, stlCommandeConservationJours, session), suppression du compte dans
 // src/boutique.js (rc.delete('/moi')), journal d'audit dans src/db.js (table audit : ts, user_id, ip,
 // action, cible, resultat, detail). Si l'un de ces réglages change, cette page doit changer avec lui.
-const MAJ = '11 décembre 2026';
+const MAJ = '29 décembre 2026';
 </script>
 
 <template>
@@ -107,14 +107,14 @@ const MAJ = '11 décembre 2026';
           <h2>Qui y a accès</h2>
           <p>L'éditeur du site, et les prestataires strictement nécessaires à son fonctionnement :</p>
           <ul class="tirets">
-            <li><p><strong>Fly.io</strong> — hébergement du site et de la base de données, sur des serveurs situés en
-              région parisienne.</p></li>
+            <li><p><strong>OVH SAS</strong> (OVHcloud) — hébergement du site et de la base de données, sur un serveur
+              situé en France.</p></li>
             <li><p><strong>Stripe</strong> — encaissement des paiements.</p></li>
             <li><p><strong>Brevo</strong> — acheminement des e-mails de suivi.</p></li>
             <li><p><strong>Le transporteur</strong> — nom, adresse et téléphone, pour livrer le colis.</p></li>
           </ul>
           <p>
-            Fly.io et Stripe sont des sociétés américaines : certaines données peuvent être traitées hors de
+            Stripe appartient à un groupe américain : certaines données peuvent être traitées hors de
             l'Union européenne, dans le cadre des clauses contractuelles types de la Commission européenne.
           </p>
           <p>

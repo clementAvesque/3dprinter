@@ -15,7 +15,7 @@
 // chaque visiteur. Si une police venait d'ailleurs, cette page deviendrait fausse.
 import { A_COMPLETER } from '../contenu/a-completer.js';
 
-const MAJ = '11 décembre 2026';
+const MAJ = '29 décembre 2026';
 </script>
 
 <template>
@@ -38,7 +38,7 @@ const MAJ = '11 décembre 2026';
               <tr><th>Éditeur</th><td>Clément AVESQUE, entrepreneur individuel</td></tr>
               <tr><th>Contact</th><td>contact@printable-3d.fr</td></tr>
               <tr><th>TVA</th><td>non applicable, art. 293 B du CGI</td></tr>
-              <tr><th>Hébergeur</th><td>Fly.io, Inc. — région de Paris</td></tr>
+              <tr><th>Hébergeur</th><td>OVH SAS — serveur en France</td></tr>
               <tr><th>Cookies</th><td>un seul, de session</td></tr>
               <tr><th>Mesure d'audience</th><td>aucune</td></tr>
               <tr><th>Dernière mise à jour</th><td>{{ MAJ }}</td></tr>
@@ -88,9 +88,10 @@ const MAJ = '11 décembre 2026';
           <p class="etiquette">Article 03</p>
           <h2>Hébergement</h2>
           <p>
-            Le site et ses données sont hébergés par <strong>Fly.io, Inc.</strong>, 2261 Market Street #4990,
-            San Francisco, CA 94114, États-Unis — <a href="https://fly.io" rel="noopener" target="_blank">fly.io</a>.
-            Les serveurs utilisés se trouvent dans la région de Paris.
+            Le site et ses données sont hébergés par <strong>OVH SAS</strong> (OVHcloud), 2 rue Kellermann,
+            59100 Roubaix, France, RCS Lille Métropole 424 761 419 —
+            <a href="https://www.ovhcloud.com/fr/" rel="noopener" target="_blank">ovhcloud.com</a>.
+            Le serveur utilisé se trouve en France.
           </p>
         </section>
 

@@ -14,7 +14,7 @@
 // (boutique.cgvVersion) : c'est la version acceptée qui est enregistrée avec chaque commande.
 import { A_COMPLETER } from '../contenu/a-completer.js';
 
-const MAJ = '11 décembre 2026';
+const MAJ = '29 décembre 2026';
 </script>
 
 <template>
@@ -91,7 +91,7 @@ const MAJ = '11 décembre 2026';
             </template>
           </p>
           <p>
-            Le site est hébergé par Fly.io, 2261 Market Street #4990, San Francisco, CA 94114, États-Unis.
+            Le site est hébergé par OVH SAS, 2 rue Kellermann, 59100 Roubaix, France.
           </p>
         </section>
 

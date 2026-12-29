@@ -56,7 +56,7 @@ const DEFAUT = {
     urlSite: 'https://passerelle-printer-server.fly.dev',
     // version des CGV en ligne : la date de leur dernière mise à jour (web_printer_user/front/src/pages/Cgv.vue).
     // Enregistrée avec chaque commande. À changer EN MÊME TEMPS que le texte, sinon la trace désigne la mauvaise.
-    cgvVersion: '2026-12-11',
+    cgvVersion: '2026-12-29',
     // Pseudo qui signe les objets déposés par le gérant lui-même (atelier du panneau admin). Chaque fiche
     // de la galerie est signée d'un pseudo : celui-ci dit que l'objet vient de l'atelier, il ne se déguise
     // pas en projet de client. Si un client a déjà pris ce pseudo, celui du compte maison n'est pas changé.
