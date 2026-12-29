@@ -171,6 +171,8 @@ test('site : les pages de longue traîne arrivent écrites, chacune sur son suje
       ['/impression-3d-en-ligne', ['un prix ferme', 'Que devient ton fichier ?', 'une seule machine',
         '250 × 250 × 260 mm']],
       ['/prix-impression-3d', ['0,20 € par gramme', '50 g', 'franchise en base de TVA', 'supports']],
+      ['/figurine-maquette-a-peindre-3d', ['blanc ou noir', 'Apprêter', '1,2 mm à l\'échelle']],
+      ['/impression-3d-haute-savoie', ['Annecy', 'par colis uniquement']],
       ['/prototype-petite-serie-3d', ['11 € la version', '1 à 50 par fichier', 'injection']],
       ['/precision-impression-3d', ['ISO 2768-m', '0,4 mm', 'trois à quatre dixièmes', 'patte d\'éléphant']],
       ['/pla-impression-3d', ['55 à 60 °C', 'laiton', 'compostable', 'fatigue']],
@@ -191,7 +193,8 @@ test("site : l'accueil mène aux pages de longue traîne, en texte",
   { skip: !compile && 'site non compilé' }, async () => {
     // un lien construit par JavaScript ne relie rien pour un moteur qui ne l'exécute pas
     const { corps } = await demander('/');
-    for (const p of ['/impression-3d-en-ligne', '/prix-impression-3d', '/prototype-petite-serie-3d', '/precision-impression-3d',
+    for (const p of ['/impression-3d-en-ligne', '/prix-impression-3d', '/prototype-petite-serie-3d', '/figurine-maquette-a-peindre-3d',
+      '/impression-3d-haute-savoie', '/precision-impression-3d',
       '/pla-impression-3d', '/pieces-de-rechange-3d', '/boitier-sur-mesure-3d']) {
       assert.ok(corps.includes(`href="${p}"`), `l'accueil ne mène pas à ${p}`);
     }
@@ -291,7 +294,7 @@ test('site : les pages publiques arrivent écrites, pas vides', { skip: !compile
 test('site : chaque page porte son propre titre et sa propre adresse de référence',
   { skip: !compile && 'site non compilé' }, async () => {
     // sinon les CGV s'annoncent comme l'accueil, et les deux pages se disputent la même recherche
-    for (const [chemin, titre] of [['/', 'Impression 3D à la demande'], ['/cgv', 'Conditions générales de vente'],
+    for (const [chemin, titre] of [['/', "Printable 3D : service d'impression 3D à la demande"], ['/cgv', 'Conditions générales de vente'],
       ['/projets-iot', 'Création de projets IoT'], ['/confidentialite', 'Confidentialité']]) {
       const { corps } = await demander(chemin);
       assert.match(corps, new RegExp(`<title>${titre} ?[^<]*</title>`), chemin);

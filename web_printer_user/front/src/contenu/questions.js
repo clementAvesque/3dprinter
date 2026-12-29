@@ -35,8 +35,12 @@ export const QUESTIONS = [
     r: "Oui, à partir de ton fichier STL et dans la limite de 250 × 250 × 260 mm : de 1 à 50 exemplaires par fichier, au même prix au gramme. Tout est imprimé en PLA par dépôt de filament, donc les couches restent visibles de près sur une figurine très détaillée.",
   },
   {
+    q: "Dans quelles couleurs imprimes-tu ?",
+    r: "En PLA blanc ou noir. Les pièces sont livrées brutes, sans peinture, ce qui permet de les garder unies ou de les peindre soi-même.",
+  },
+  {
     q: "Je n'ai pas de fichier 3D, peux-tu le dessiner ?",
-    r: "La boutique imprime des fichiers existants. Pour une pièce à concevoir, écris-moi : selon ce qu'il faut dessiner, je te dirai si je peux m'en charger.",
+    r: "Non, j'imprime des fichiers existants. Tu peux trouver des milliers de modèles gratuits dans les catalogues publics, ou faire dessiner ta pièce puis déposer ici le fichier STL.",
   },
   {
     q: "Mes fichiers sont-ils conservés ?",

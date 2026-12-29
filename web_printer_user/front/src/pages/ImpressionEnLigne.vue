@@ -77,9 +77,9 @@ import PagesLiees from '../components/PagesLiees.vue';
           <p>
             Pas de fichier ? Pour une pièce qui existait et qui a cassé, la page
             <RouterLink to="/pieces-de-rechange-3d">pièces de rechange</RouterLink> explique où trouver le
-            modèle et comment mesurer avant de commander. Pour une pièce à concevoir, écris-moi : selon ce
-            qu'il faut dessiner, je te dirai si je peux m'en charger — et s'il y a de l'électronique dedans,
-            c'est l'objet des <RouterLink to="/projets-iot">projets IoT</RouterLink>.
+            modèle et comment mesurer avant de commander. Je ne dessine pas les pièces : pour un modèle à créer, il
+            faut passer par toi, un proche ou un dessinateur. S'il y a de l'électronique dedans, c'est l'objet
+            des <RouterLink to="/projets-iot">projets IoT</RouterLink>.
           </p>
         </section>
 
@@ -229,8 +229,9 @@ import PagesLiees from '../components/PagesLiees.vue';
           <p>
             Le dépôt de filament donne de bons résultats sur une figurine de bonne taille, un dragon articulé
             ou un plateau de jeu. Sur une miniature de quelques centimètres avec un visage détaillé, les
-            couches de 0,2 mm se voient : la résine, que je ne fais pas, y est meilleure. La
-            <RouterLink to="/galerie">galerie</RouterLink> montre des objets de ce genre déjà imprimés.
+            couches de 0,2 mm se voient : la résine, que je ne fais pas, y est meilleure. Le
+            guide <RouterLink to="/figurine-maquette-a-peindre-3d">figurine et maquette à peindre</RouterLink> dit
+            quelle taille choisir et comment préparer la peinture.
           </p>
         </section>
 

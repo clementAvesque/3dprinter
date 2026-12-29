@@ -9,7 +9,9 @@ import { euros, grammes, duree, nbPieces } from './contenu/formats.js';
 // Les pages personnelles n'en ont pas : elles ne sont pas indexées (public/robots.txt).
 const SITE = 'https://printable-3d.fr';
 const ACCUEIL = {
-  titre: 'Impression 3D à la demande, devis immédiat',
+  // Le nom d'abord : neuf clics sur dix viennent de « printable 3d » (Search Console, décembre 2026), une
+  // recherche où le visiteur hésite avec un catalogue de modèles. Le titre doit dire qui, puis quoi.
+  titre: "Printable 3D : service d'impression 3D à la demande",
   description: "Service d'impression 3D en ligne : dépose ton fichier STL, prix immédiat à 0,20 €/g de PLA, sans minimum de commande. Pièce unique ou petite série, livrée en France.",
 };
 
@@ -70,6 +72,12 @@ export const routes = [
     { path: '/prototype-petite-serie-3d', name: 'prototype', component: () => import('./pages/PrototypePetiteSerie.vue'),
       meta: { titre: 'Prototype et petite série en impression 3D', ecrite: true, article: true, plan: '2026-12-29',
         description: "Prototype 3D à l'unité ou petite série de 1 à 50 pièces, sans moule ni minimum : prix par exemplaire, comparaison avec l'injection et conseils de préparation." } },
+    { path: '/figurine-maquette-a-peindre-3d', name: 'figurine', component: () => import('./pages/FigurineAPeindre.vue'),
+      meta: { titre: 'Figurine imprimée en 3D à peindre', ecrite: true, article: true, plan: '2026-12-29',
+        description: "Fais imprimer ta figurine, ton décor ou ta maquette en PLA blanc ou noir, prêt à peindre : tailles conseillées, ponçage, apprêt, peinture et prix." } },
+    { path: '/impression-3d-haute-savoie', name: 'hauteSavoie', component: () => import('./pages/HauteSavoie.vue'),
+      meta: { titre: 'Impression 3D en Haute-Savoie (74)', ecrite: true, plan: '2026-12-29',
+        description: "Pièces imprimées en 3D en Haute-Savoie et envoyées par colis, à Annecy, Annemasse, Thonon et partout en France. Dépôt du fichier STL et devis en ligne." } },
     { path: '/precision-impression-3d', name: 'precision', component: () => import('./pages/PrecisionImpression3d.vue'),
       meta: { titre: "Précision et tolérances en impression 3D", ecrite: true, article: true, plan: '2026-12-29',
         description: "Tolérances ISO 2768-m, buse de 0,4 mm, couches de 0,20 mm : la précision réelle d'une impression 3D FDM, le jeu à prévoir, et comment dessiner pour l'obtenir." } },
@@ -143,7 +151,7 @@ export function enTete(route, galerie = useGalerie()) {
     }
   }
   return {
-    titre: titre ? `${titre} · Printable 3D` : ACCUEIL.titre,
+    titre: !titre || titre === ACCUEIL.titre ? ACCUEIL.titre : `${titre} · Printable 3D`,
     description: description || ACCUEIL.description,
     // toujours le domaine sans www : les deux servent le même site, une seule adresse doit faire référence
     canonique: SITE + route.path,

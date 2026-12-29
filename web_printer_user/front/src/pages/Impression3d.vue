@@ -25,7 +25,8 @@ import AppelAtelier from '../components/AppelAtelier.vue';
         <p class="etiquette">Impression 3D FDM · PLA · pièce unique et petite série</p>
         <h1>Impression 3D à la demande : tes fichiers imprimés et livrés</h1>
         <p class="intro">
-          Un service d'impression 3D en ligne, sans minimum de commande : dépose tes fichiers STL, vois le
+          Un service d'impression 3D en ligne, installé en
+          <RouterLink to="/impression-3d-haute-savoie">Haute-Savoie</RouterLink>, sans minimum de commande : dépose tes fichiers STL, vois le
           prix en quelques secondes, reçois tes pièces chez toi, partout en France. Pas de devis à attendre, pas d'échange d'e-mails : le plateau se prépare tout seul et le prix se calcule
           sur le poids réel de matière.
         </p>
@@ -114,13 +115,13 @@ import AppelAtelier from '../components/AppelAtelier.vue';
         </article>
         <article class="reference">
           <span class="index">P-04</span>
-          <h3>Supports et fixations</h3>
-          <p>Support de caméra, cale d'étagère, adaptateur entre deux pièces qui n'étaient pas faites pour s'emboîter.</p>
+          <h3>Supports et accessoires</h3>
+          <p>Support de manette ou de caméra, déflecteur, cache-pot, cale d'étagère, adaptateur entre deux pièces.</p>
         </article>
         <article class="reference">
           <span class="index">P-05</span>
-          <h3><RouterLink to="/impression-3d-en-ligne#usages">Maquettes et figurines</RouterLink></h3>
-          <p>Maquette d'architecture, décor, figurine, pièces de jeu de société : des volumes qu'on pose sur une table.</p>
+          <h3><RouterLink to="/figurine-maquette-a-peindre-3d">Maquettes et figurines à peindre</RouterLink></h3>
+          <p>Maquette, décor, figurine, pièces de jeu : en blanc ou en noir, à garder bruts ou à peindre toi-même.</p>
         </article>
         <article class="reference">
           <span class="index">P-06</span>
