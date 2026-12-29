@@ -90,6 +90,9 @@ const MAJ = '29 décembre 2026';
                 <td>exécution du contrat</td></tr>
               <tr><td>T'envoyer les e-mails de suivi (confirmation, validation, expédition, remboursement)</td>
                 <td>exécution du contrat</td></tr>
+              <tr><td>T'envoyer un rappel, un seul, si un devis reste sans commande (chaque rappel contient un lien
+                pour ne plus en recevoir)</td>
+                <td>intérêt légitime</td></tr>
               <tr><td>Établir et conserver les factures</td><td>obligation légale</td></tr>
               <tr><td>Journal de sécurité, limitation du nombre de requêtes, lutte contre les abus</td>
                 <td>intérêt légitime</td></tr>
@@ -110,7 +113,7 @@ const MAJ = '29 décembre 2026';
             <li><p><strong>OVH SAS</strong> (OVHcloud) — hébergement du site et de la base de données, sur un serveur
               situé en France.</p></li>
             <li><p><strong>Stripe</strong> — encaissement des paiements.</p></li>
-            <li><p><strong>Brevo</strong> — acheminement des e-mails de suivi.</p></li>
+            <li><p><strong>Brevo</strong> — acheminement des e-mails de suivi et de rappel.</p></li>
             <li><p><strong>Le transporteur</strong> — nom, adresse et téléphone, pour livrer le colis.</p></li>
           </ul>
           <p>

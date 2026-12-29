@@ -21,6 +21,7 @@ class ErreurCourriel extends Error {
 // libellé du bouton selon la page visée par le lien
 const BOUTONS = [
   [/\/verifier\?/, 'Confirmer mon adresse'],
+  [/\/devis\//, 'Voir mon devis'],
   [/\/(reinitialiser\?|mot-de-passe-oublie)/, 'Choisir un nouveau mot de passe'],
 ];
 const URL_SURE = /^https?:\/\/[^\s"'<>`\\]+$/;

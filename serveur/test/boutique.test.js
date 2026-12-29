@@ -944,6 +944,77 @@ test('essais : les commandes d\'avant le paiement réel sortent du panneau, sans
   srv.db.prepare('DELETE FROM commandes WHERE id = ?').run(essai);
 });
 
+test('relance : un seul e-mail 72 h après le dernier devis sans commande, avec lien de refus', async () => {
+  const B = srv.app.locals.boutique;
+  const HEURE = 3600e3;
+  const t0 = Date.now();
+  const email = 'relance@test.local';
+  const c = await clientDirect(email);
+  const clientId = srv.db.prepare('SELECT id FROM clients WHERE email = ?').get(email).id;
+  const machine = srv.db.prepare('SELECT id FROM imprimantes LIMIT 1').get().id;
+  const devis = (heures) => {
+    const id = srv.db.prepare(`INSERT INTO devis (client_id, imprimante_id, remplissage_pct, couches_surface, proprete_mm, statut,
+      poids_g, prix_matiere_cts, livraison_cts, cree_le) VALUES (?, ?, 15, 5, 0.2, 'pret', 27, 547, 500, ?)`)
+      .run(clientId, machine, t0 - heures * HEURE).lastInsertRowid;
+    return srv.db.prepare('SELECT id, uuid FROM devis WHERE id = ?').get(id);
+  };
+  const recus = () => boite.filter((m) => m.a === email && /toujours disponible/.test(m.sujet));
+  // tout ce qui a été créé par les autres tests est trop récent : seule la relance de ce client compte ici
+  const ancien = devis(73);
+  const recent = devis(71);
+  await B.tacheHoraire(t0);
+  assert.equal(recus().length, 0, 'un devis de moins de 72 h : le client est encore dessus');
+
+  // les routes sont réservées à l'admin
+  assert.equal((await new Client('/api/v1/boutique').req('GET', '/relances')).statut, 401);
+  assert.equal((await c.req('POST', '/relances')).statut, 404);
+  const l = (await admin.req('GET', '/boutique/relances')).json.relances.find((r) => r.client.email === email);
+  assert.equal(l.devis_id, recent.id);
+  assert.equal(l.due, false);
+  assert.equal(l.total_cts, 1047);
+
+  srv.db.prepare('UPDATE devis SET cree_le = ? WHERE id = ?').run(t0 - 72.5 * HEURE, recent.id);
+  // e-mail en panne : rien n'est marqué, la relance repartira
+  const courriel = srv.app.locals.courriel;
+  const vrai = courriel.envoyer;
+  courriel.envoyer = async () => { throw new Error('panne'); };
+  try { assert.equal((await admin.req('POST', '/boutique/relances')).json.erreurs, 1); } finally { courriel.envoyer = vrai; }
+  assert.equal(srv.db.prepare('SELECT relance_le FROM devis WHERE id = ?').get(recent.id).relance_le, null);
+
+  // deux envois en même temps : un seul e-mail, sur le dernier devis
+  const r = await Promise.all([admin.req('POST', '/boutique/relances'), B.tacheHoraire(Date.now())]);
+  assert.equal(r[0].statut, 200, JSON.stringify(r[0].json));
+  assert.equal(recus().length, 1);
+  const m = recus()[0];
+  assert.ok(m.texte.includes(`https://boutique.test/devis/${recent.uuid}`));
+  assert.ok(!m.texte.includes(ancien.uuid));
+  assert.ok(m.texte.includes('10,47 €'));
+  await B.tacheHoraire(Date.now() + 2 * HEURE);
+  assert.equal(recus().length, 1, 'jamais deux fois');
+
+  // lien de refus : sans connexion, et plus aucune relance ensuite
+  const jeton = /stop\?jeton=([0-9a-f]+)/.exec(m.texte)[1];
+  const visiteur = new Client();
+  assert.equal((await visiteur.req('GET', '/relances/stop?jeton=faux')).statut, 404);
+  srv.db.prepare('UPDATE devis SET relance_le = NULL WHERE client_id = ?').run(clientId);
+  const due = () => admin.req('GET', '/boutique/relances').then((x) => x.json.relances.some((y) => y.client.email === email));
+  assert.equal(await due(), true);
+  // une commande payée depuis le devis : plus rien à relancer
+  const cmd = srv.db.prepare(`INSERT INTO commandes (client_id, devis_id, statut, livraison_nom, livraison_adresse, sous_total_cts,
+    livraison_cts, total_cts, cree_le, paye_le) VALUES (?, ?, 'payee', 'T', '{}', 547, 500, 1047, ?, ?)`)
+    .run(clientId, recent.id, t0, t0).lastInsertRowid;
+  assert.equal(await due(), false, 'client qui a payé');
+  srv.db.prepare('DELETE FROM commandes WHERE id = ?').run(cmd);
+  assert.equal(await due(), true);
+  assert.equal((await visiteur.req('GET', `/relances/stop?jeton=${jeton}`)).statut, 200);
+  assert.equal(await due(), false, 'client qui a refusé');
+
+  // vieux devis d'avant la mise en service : jamais relancés
+  srv.db.prepare('UPDATE clients SET sans_relance = 0 WHERE id = ?').run(clientId);
+  srv.db.prepare('UPDATE devis SET cree_le = ? WHERE client_id = ?').run(t0 - 8 * JOUR, clientId);
+  assert.equal(await due(), false, 'plus de 7 jours');
+});
+
 test('pièce presque aussi grande que le plateau : refusée avant la découpe (bordures comprises)', async () => {
   const c = await clientDirect('marges@test.local');
   const reglages = { remplissage_pct: 15 };

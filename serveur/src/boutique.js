@@ -25,6 +25,7 @@ const { rendreVueStl, rendreVuePartage, LARGEUR: VUE_L, HAUTEUR: VUE_H, PARTAGE 
 const { ErreurPaiement } = require('./paiements');
 const { creerDecoupeur } = require('./orca');
 const { creerPlaques } = require('./plaques');
+const { creerRelances } = require('./relances');
 
 const gzip = promisify(zlib.gzip);
 const gunzip = promisify(zlib.gunzip);
@@ -108,6 +109,7 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
   const idsDevis = (commandeId) => q.devisDe.all(commandeId).map((r) => r.devis_id);
   // référence courte affichée au client (« Devis 3F9A2C1B ») : début de l'UUID, ne dit rien du nombre de devis
   const ref = (uuid) => (uuid ? uuid.slice(0, 8).toUpperCase() : null);
+  const relances = creerRelances({ config, db, journal, courriel, ref, euros });
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   const uuidValide = (v) => typeof v === 'string' && UUID_RE.test(v);
 
@@ -341,6 +343,13 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
     res.json({ prix_gramme_cts: B.prixGrammeCts, emballage_g: B.emballageG, livraison: B.livraison,
       livraison_par_kg_en_plus_cts: B.livraisonParKgEnPlusCts, objectif_envoi_jours: B.objectifEnvoiJours,
       envoi_max_jours: B.envoiJours, reglages: { remplissage_pct: [5, 100] } });
+  });
+
+  // lien « ne plus recevoir » des e-mails de relance : ouvert depuis la boîte mail, donc sans connexion
+  rc.get('/relances/stop', (req, res) => {
+    const ok = relances.refuser(req.query.jeton);
+    res.status(ok ? 200 : 404).set('Cache-Control', 'no-store').type('text/plain; charset=utf-8')
+      .send(ok ? 'C\'est noté : tu ne recevras plus de rappel sur tes devis.' : 'Ce lien n\'est pas valide.');
   });
 
   // ------------------------------------------------ fichiers STL
@@ -1216,6 +1225,21 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
     });
   });
 
+  // relances des devis jamais commandés : qui sera relancé et quand, puis envoi immédiat de celles qui sont dues
+  ra.get('/relances', (req, res) => {
+    const now = Date.now();
+    res.json({ active: relances.active, delai_heures: B.relanceHeures, relances: relances.liste(now).map((r) => ({
+      devis_id: r.id, ref: ref(r.uuid), client: { id: r.client_id, email: r.email, nom: r.nom },
+      total_cts: r.total_cts, cree_le: r.cree_le, prevue_le: r.prevue_le, due: r.prevue_le <= now })) });
+  });
+
+  ra.post('/relances', asynchrone(async (req, res) => {
+    if (!relances.active) return res.status(409).json({ erreur: 'relances_desactivees' });
+    const bilan = await relances.envoyer();
+    journal('boutique.relances', { req, resultat: bilan.erreurs ? 'erreur' : 'ok', detail: `${bilan.envoyees} envoyée(s)` });
+    res.json(bilan);
+  }));
+
   ra.get('/commandes', (req, res) => {
     const statuts = String(req.query.statut || '').split(',').filter(Boolean);
     // ?essai=1 pour revoir les commandes d'avant le paiement réel : elles sont rangées, pas effacées
@@ -1794,7 +1818,7 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
 
   let paiementSignale = false;
   async function tacheHoraire(maintenant = Date.now()) {
-    const bilan = { stl_supprimes: 0, devis_supprimes: 0, abandonnees: 0, rappels: 0, remboursees: 0, alertes: 0 };
+    const bilan = { stl_supprimes: 0, devis_supprimes: 0, abandonnees: 0, rappels: 0, remboursees: 0, alertes: 0, relances: 0 };
     clients.purger();
 
     // devis jamais commandés de plus de 30 jours (avec leur gcode), puis STL arrivés à expiration.
@@ -1862,6 +1886,9 @@ function creerBoutique({ config, db, hub, journal, courriel, paiements, clients,
         paiementSignale = true;
       }
     }
+
+    // clients dont le devis attend depuis environ 72 h
+    bilan.relances = (await relances.envoyer(maintenant)).envoyees;
 
     return bilan;
   }

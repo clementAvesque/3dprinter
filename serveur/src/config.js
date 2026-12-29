@@ -75,6 +75,7 @@ const DEFAUT = {
     validationJours: 10,              // sans validation : remboursement automatique
     envoiJours: 60,                   // après validation : limite d'envoi
     objectifEnvoiJours: 7,
+    relanceHeures: 72,                // devis jamais commandé : un seul e-mail après ce délai ; 0 = pas de relance
     stlMaxOctets: 100 * 1024 * 1024,      // pièces très arrondies : STL lourds (gardé en mémoire le temps de le vérifier)
     stlConservationJours: 30,         // STL jamais commandé
     stlCommandeConservationJours: 730, // STL d'une commande payée : 2 ans
@@ -132,6 +133,7 @@ function depuisEnv(c, env = process.env) {
   poser(c.stripe, 'secretWebhook', env.STRIPE_SECRET_WEBHOOK);
   poser(c.stripe, 'api', env.STRIPE_API);                        // tests : faux Stripe local
   poser(c.boutique, 'urlSite', env.URL_SITE);
+  poser(c.boutique, 'relanceHeures', entier(env.RELANCE_HEURES));
   poser(c.boutique, 'codeMainPropre', env.CODE_MAIN_PROPRE);   // secret : fly secrets, jamais dans fly.toml
   poser(c.boutique.courriel, 'mode', env.COURRIEL_MODE);
   poser(c.boutique.courriel, 'expediteur', env.COURRIEL_EXPEDITEUR);

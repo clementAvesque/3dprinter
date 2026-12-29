@@ -308,6 +308,11 @@ function schemaBoutique(db) {
   // galerie : pseudo public d'un client (unique), projets réalisés publiés par leur auteur, devis créés d'après eux
   ajouterColonne('clients', 'pseudo', 'TEXT');
 
+  // relance des devis jamais commandés (src/relances.js) : date d'envoi, refus du client, jeton du lien de refus
+  ajouterColonne('devis', 'relance_le', 'INTEGER');
+  ajouterColonne('clients', 'sans_relance', 'INTEGER NOT NULL DEFAULT 0');
+  ajouterColonne('clients', 'jeton_relance', 'TEXT');
+
   // Atelier du gérant : les objets qu'il dépose et publie lui-même appartiennent à un client « maison »,
   // créé par src/boutique.js. C'est le modèle le moins coûteux parce que la galerie n'exige d'une
   // publication ni commande ni paiement — seulement un devis prêt et un auteur actif avec un pseudo
