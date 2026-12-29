@@ -9,6 +9,7 @@
 // L'emplacement de photo reste vide tant qu'il n'y a pas de photo (components/Photo.vue).
 import Photo from '../components/Photo.vue';
 import AppelAtelier from '../components/AppelAtelier.vue';
+import PagesLiees from '../components/PagesLiees.vue';
 </script>
 
 <template>
@@ -16,7 +17,7 @@ import AppelAtelier from '../components/AppelAtelier.vue';
     <section class="accroche">
       <div class="texte">
         <p class="fil"><RouterLink to="/">Printable 3D</RouterLink> <span>/</span> <span>Le PLA</span></p>
-        <h1>Le PLA : températures, résistance et limites</h1>
+        <h1>Le PLA en impression 3D : températures, résistance et limites</h1>
         <p class="intro">
           Toutes les pièces sont imprimées en <strong>PLA</strong>, et une seule matière veut dire une
           chose simple : il faut savoir ce qu'elle sait faire. Le PLA est rigide, précis, stable dans le
@@ -204,6 +205,8 @@ import AppelAtelier from '../components/AppelAtelier.vue';
         </section>
       </div>
     </section>
+
+    <PagesLiees page="/pla-impression-3d" />
 
     <section class="bande final">
       <h2>Un doute sur ton usage ?</h2>

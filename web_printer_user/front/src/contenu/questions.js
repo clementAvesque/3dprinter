@@ -23,6 +23,18 @@ export const QUESTIONS = [
     r: "Oui, il n'y a aucun minimum de commande. Une pièce de deux grammes coûte quarante centimes de matière.",
   },
   {
+    q: "Combien coûte une impression 3D ?",
+    r: "0,20 € par gramme de PLA, plus la livraison à partir de 5 €. Une pièce de dix grammes revient donc à 2 € de matière, soit 7 € livrée. Le prix exact s'affiche après la découpe de ton fichier, avant tout paiement.",
+  },
+  {
+    q: "Livres-tu partout en France ?",
+    r: "La livraison se fait en France uniquement pour l'instant, avec un numéro de suivi. Son prix dépend du poids du colis : de 5 € jusqu'à 250 g à 10 € pour 2 kg.",
+  },
+  {
+    q: "Peux-tu imprimer un prototype, une figurine ou une petite série ?",
+    r: "Oui, à partir de ton fichier STL et dans la limite de 250 × 250 × 260 mm : de 1 à 50 exemplaires par fichier, au même prix au gramme. Tout est imprimé en PLA par dépôt de filament, donc les couches restent visibles de près sur une figurine très détaillée.",
+  },
+  {
     q: "Je n'ai pas de fichier 3D, peux-tu le dessiner ?",
     r: "La boutique imprime des fichiers existants. Pour une pièce à concevoir, écris-moi : selon ce qu'il faut dessiner, je te dirai si je peux m'en charger.",
   },

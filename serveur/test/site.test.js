@@ -171,6 +171,7 @@ test('site : les pages de longue traîne arrivent écrites, chacune sur son suje
       ['/impression-3d-en-ligne', ['un prix ferme', 'Que devient ton fichier ?', 'une seule machine',
         '250 × 250 × 260 mm']],
       ['/prix-impression-3d', ['0,20 € par gramme', '50 g', 'franchise en base de TVA', 'supports']],
+      ['/prototype-petite-serie-3d', ['11 € la version', '1 à 50 par fichier', 'injection']],
       ['/precision-impression-3d', ['ISO 2768-m', '0,4 mm', 'trois à quatre dixièmes', 'patte d\'éléphant']],
       ['/pla-impression-3d', ['55 à 60 °C', 'laiton', 'compostable', 'fatigue']],
       ['/pieces-de-rechange-3d', ['Printables', 'pied à coulisse', 'alimentaire']],
@@ -190,7 +191,7 @@ test("site : l'accueil mène aux pages de longue traîne, en texte",
   { skip: !compile && 'site non compilé' }, async () => {
     // un lien construit par JavaScript ne relie rien pour un moteur qui ne l'exécute pas
     const { corps } = await demander('/');
-    for (const p of ['/impression-3d-en-ligne', '/prix-impression-3d', '/precision-impression-3d',
+    for (const p of ['/impression-3d-en-ligne', '/prix-impression-3d', '/prototype-petite-serie-3d', '/precision-impression-3d',
       '/pla-impression-3d', '/pieces-de-rechange-3d', '/boitier-sur-mesure-3d']) {
       assert.ok(corps.includes(`href="${p}"`), `l'accueil ne mène pas à ${p}`);
     }
@@ -365,8 +366,8 @@ test("site : chaque page écrite dit ce qu'elle est, et le chemin qui y mène",
     // pas un article. Le fil d'Ariane est ce qui remplace, sous le titre d'un résultat, l'adresse brute
     // par un chemin lisible.
     for (const [chemin, type, titre] of [
-      ['/impression-3d-en-ligne', 'Article', 'Impression 3D en ligne : comment ça marche'],
-      ['/prix-impression-3d', 'Article', "Prix d'une impression 3D"],
+      ['/impression-3d-en-ligne', 'Article', 'Impression 3D en ligne : devis immédiat'],
+      ['/prix-impression-3d', 'Article', "Prix d'une impression 3D au gramme"],
       ['/projets-iot', 'Article', 'Création de projets IoT'],
       ['/cgv', 'WebPage', 'Conditions générales de vente'],
     ]) {

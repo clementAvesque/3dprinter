@@ -12,6 +12,7 @@ import { CATALOGUES } from '../contenu/catalogues.js';
 // remplace est l'image qui explique cette page en une seconde.
 import Photo from '../components/Photo.vue';
 import AppelAtelier from '../components/AppelAtelier.vue';
+import PagesLiees from '../components/PagesLiees.vue';
 </script>
 
 <template>
@@ -19,7 +20,7 @@ import AppelAtelier from '../components/AppelAtelier.vue';
     <section class="accroche">
       <div class="texte">
         <p class="fil"><RouterLink to="/">Printable 3D</RouterLink> <span>/</span> <span>Pièces de rechange</span></p>
-        <h1>Faire imprimer une pièce de rechange introuvable</h1>
+        <h1>Faire imprimer une pièce de rechange en plastique introuvable</h1>
         <p class="intro">
           La poignée cassée, l'engrenage que personne ne vend plus, le clips du tiroir, la molette du store,
           le pied de table manquant : ce sont des pièces qui ne valent rien à fabriquer et qui condamnent un
@@ -123,9 +124,11 @@ import AppelAtelier from '../components/AppelAtelier.vue';
             lave-vaisselle ». Télécharge le modèle au format <strong>.stl</strong>, puis dépose-le dans
             l'atelier : connecte-toi pour lancer la découpe, et le devis arrive en quelques secondes.
           </p>
+          <h3>Refaire une pièce en plastique cassée, sans fichier STL</h3>
           <p>
             Si le modèle n'existe nulle part, il faut le faire dessiner — par toi, par un proche, ou par un
-            prestataire de conception. C'est de la fabrication de pièce plastique sur mesure, et elle
+            prestataire de conception. Garde les morceaux de la pièce cassée : recollés, ils donnent les
+            cotes et la forme à reproduire. C'est de la fabrication de pièce plastique sur mesure, et elle
             commence toujours par un dessin. Une fois le fichier obtenu, l'impression suit le même chemin
             que n'importe quel autre.
           </p>
@@ -183,6 +186,8 @@ import AppelAtelier from '../components/AppelAtelier.vue';
         </section>
       </div>
     </section>
+
+    <PagesLiees page="/pieces-de-rechange-3d" />
 
     <section class="bande final">
       <h2>Tu as le fichier ?</h2>

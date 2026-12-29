@@ -13,6 +13,7 @@
 // macro des couches et un pied à coulisse sur une pièce valent mieux que n'importe quelle description.
 import Photo from '../components/Photo.vue';
 import AppelAtelier from '../components/AppelAtelier.vue';
+import PagesLiees from '../components/PagesLiees.vue';
 </script>
 
 <template>
@@ -227,6 +228,8 @@ import AppelAtelier from '../components/AppelAtelier.vue';
         </section>
       </div>
     </section>
+
+    <PagesLiees page="/precision-impression-3d" />
 
     <section class="bande final">
       <h2>Un doute sur ta pièce ?</h2>

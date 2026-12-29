@@ -40,9 +40,10 @@ const reference = (i) => `G-${String(i + 1).padStart(2, '0')}`;
     <section class="accroche">
       <div class="texte">
         <p class="fil"><RouterLink to="/">Printable 3D</RouterLink> <span>/</span> <span>Galerie</span></p>
-        <h1>Projets imprimés pour d'autres clients</h1>
+        <h1>Objets et pièces imprimés en 3D</h1>
         <p class="intro">
-          Chaque projet de cette page est une commande réelle, publiée par la personne qui l'a passée.
+          Figurines, jeux, accessoires, pièces techniques : chaque objet de cette page a été imprimé en 3D
+          en PLA, et publié par la personne qui l'a commandé ou par l'atelier.
           Les poids, les durées et les prix affichés sont ceux que la découpe a calculés — rien n'est
           arrondi ni mis en scène.
         </p>

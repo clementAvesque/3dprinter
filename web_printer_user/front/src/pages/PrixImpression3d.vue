@@ -11,6 +11,7 @@
 // Mise en page des pages guides : fil d'Ariane, fiche technique en tête, sommaire à gauche et sections
 // numérotées à droite (voir src/style.css).
 import AppelAtelier from '../components/AppelAtelier.vue';
+import PagesLiees from '../components/PagesLiees.vue';
 </script>
 
 <template>
@@ -52,6 +53,7 @@ import AppelAtelier from '../components/AppelAtelier.vue';
           <li><a href="#remplissage">Le remplissage change le prix, et c'est toi qui le choisis</a></li>
           <li><a href="#livraison">La livraison, au poids du colis</a></li>
           <li><a href="#exemples">Quatre exemples, pour l'ordre de grandeur</a></li>
+          <li><a href="#moins-cher">Impression 3D pas chère : cinq façons de payer moins</a></li>
           <li><a href="#tva">Pas de TVA à ajouter</a></li>
           <li><a href="#remboursement">Et si ça ne se fait pas : remboursement intégral</a></li>
         </ol>
@@ -162,8 +164,26 @@ import AppelAtelier from '../components/AppelAtelier.vue';
         <AppelAtelier titre="Ces exemples ne sont pas le tien"
                       texte="La découpe donne le poids réel de ta pièce, pas un ordre de grandeur — et le devis ne coûte rien." />
 
-        <section id="tva">
+        <section id="moins-cher">
           <p class="etiquette">§ 06</p>
+          <h2>Impression 3D pas chère : cinq façons de payer moins</h2>
+          <p>Le prix suit le poids, donc tout ce qui allège la pièce ou le colis fait baisser la facture :</p>
+          <ol class="numerotee">
+            <li><p><strong>Grouper les pièces.</strong> Sur une petite pièce, c'est la livraison qui coûte le
+              plus. Trois pièces de 10 g commandées ensemble reviennent à 11 € ; séparément, à 21 €.</p></li>
+            <li><p><strong>Garder un remplissage bas.</strong> 15 % suffisent à la plupart des objets : ne le
+              monte que si la pièce force.</p></li>
+            <li><p><strong>Choisir la bonne face d'appui.</strong> Les supports sont pesés avec la pièce. La
+              tourner dans l'atelier pour réduire les surplombs peut en supprimer une bonne partie.</p></li>
+            <li><p><strong>Réduire l'échelle</strong>, quand la taille est libre. À 80 %, un objet n'occupe
+              plus que la moitié environ de son volume, et son poids baisse nettement.</p></li>
+            <li><p><strong>Alléger le dessin.</strong> Un bloc massif gagne à être ajouré ou creusé, avec des
+              parois de 2 mm.</p></li>
+          </ol>
+        </section>
+
+        <section id="tva">
+          <p class="etiquette">§ 07</p>
           <h2>Pas de TVA à ajouter</h2>
           <p>
             L'entreprise relève de la franchise en base de TVA, article 293 B du code général des impôts : la
@@ -173,7 +193,7 @@ import AppelAtelier from '../components/AppelAtelier.vue';
         </section>
 
         <section id="remboursement">
-          <p class="etiquette">§ 07</p>
+          <p class="etiquette">§ 08</p>
           <h2>Et si ça ne se fait pas : remboursement intégral</h2>
           <p>
             Trois situations, et dans les trois tu récupères la totalité de ce que tu as payé, livraison
@@ -193,6 +213,8 @@ import AppelAtelier from '../components/AppelAtelier.vue';
         </section>
       </div>
     </section>
+
+    <PagesLiees page="/prix-impression-3d" />
 
     <section class="bande final">
       <h2>Le prix exact de ta pièce, en quelques secondes</h2>

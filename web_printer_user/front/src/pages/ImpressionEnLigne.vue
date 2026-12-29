@@ -12,6 +12,7 @@
 // objectifEnvoiJours, envoiJours, stlConservationJours, stlCommandeConservationJours. Volume et réglages
 // machine : serveur/orca/kobra3. Si l'un d'eux change, cette page change avec lui.
 import AppelAtelier from '../components/AppelAtelier.vue';
+import PagesLiees from '../components/PagesLiees.vue';
 </script>
 
 <template>
@@ -53,6 +54,7 @@ import AppelAtelier from '../components/AppelAtelier.vue';
           <li><a href="#etapes">Les quatre étapes, en détail</a></li>
           <li><a href="#delais">Combien de temps, étape par étape</a></li>
           <li><a href="#verifier">Ce qu'il faut vérifier sur un service d'impression 3D en ligne</a></li>
+          <li><a href="#usages">Prototype, petite série, maquette, figurine : ce qui se commande</a></li>
           <li><a href="#limites">Ce que je ne fais pas</a></li>
         </ol>
       </nav>
@@ -196,8 +198,44 @@ import AppelAtelier from '../components/AppelAtelier.vue';
           </div>
         </section>
 
-        <section id="limites">
+        <section id="usages">
           <p class="etiquette">§ 05</p>
+          <h2>Prototype, petite série, maquette, figurine : ce qui se commande</h2>
+
+          <h3>Prototype</h3>
+          <p>
+            Le prototypage est l'usage le plus naturel de l'impression 3D : une pièce unique, sans moule ni
+            outillage, qu'on corrige et qu'on relance. Comme il n'y a pas de minimum, une deuxième version ne
+            coûte que sa matière et son envoi. Pour qu'elle s'assemble du premier coup, regarde
+            <RouterLink to="/precision-impression-3d">les tolérances et le jeu à prévoir</RouterLink>, et
+            <RouterLink to="/prototype-petite-serie-3d">le guide du prototype et de la petite série</RouterLink>.
+          </p>
+
+          <h3>Petite série</h3>
+          <p>
+            De 1 à 50 exemplaires par fichier, au même prix au gramme. Il n'y a pas de remise de quantité,
+            mais la livraison, elle, n'est comptée qu'une fois : le prix par pièce baisse donc quand même.
+            C'est ce qui convient à des <RouterLink to="/boitier-sur-mesure-3d">boîtiers
+            électroniques</RouterLink>, des supports ou des accessoires pour une association.
+          </p>
+
+          <h3>Maquette</h3>
+          <p>
+            Architecture, projet d'étude, décor : une maquette plus grande que le plateau se découpe en
+            morceaux à assembler. Baisser le remplissage l'allège, et fait baisser son prix d'autant.
+          </p>
+
+          <h3>Figurine et objet de jeu</h3>
+          <p>
+            Le dépôt de filament donne de bons résultats sur une figurine de bonne taille, un dragon articulé
+            ou un plateau de jeu. Sur une miniature de quelques centimètres avec un visage détaillé, les
+            couches de 0,2 mm se voient : la résine, que je ne fais pas, y est meilleure. La
+            <RouterLink to="/galerie">galerie</RouterLink> montre des objets de ce genre déjà imprimés.
+          </p>
+        </section>
+
+        <section id="limites">
+          <p class="etiquette">§ 06</p>
           <h2>Ce que je ne fais pas</h2>
           <p>Autant le dire avant que tu déposes un fichier plutôt qu'après :</p>
           <ul class="tirets">
@@ -230,6 +268,8 @@ import AppelAtelier from '../components/AppelAtelier.vue';
         </section>
       </div>
     </section>
+
+    <PagesLiees page="/impression-3d-en-ligne" />
 
     <section class="bande final">
       <h2>Ton fichier est prêt ?</h2>

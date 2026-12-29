@@ -22,11 +22,11 @@ import AppelAtelier from '../components/AppelAtelier.vue';
     <!-- ----------------------------------------------------------------- accroche -->
     <section class="accroche">
       <div class="texte">
-        <p class="etiquette">Impression FDM · PLA · à l'unité</p>
+        <p class="etiquette">Impression 3D FDM · PLA · pièce unique et petite série</p>
         <h1>Impression 3D à la demande : tes fichiers imprimés et livrés</h1>
         <p class="intro">
-          Dépose tes fichiers STL, vois le prix en quelques secondes, reçois tes pièces chez toi. Pas de
-          devis à attendre, pas d'échange d'e-mails : le plateau se prépare tout seul et le prix se calcule
+          Un service d'impression 3D en ligne, sans minimum de commande : dépose tes fichiers STL, vois le
+          prix en quelques secondes, reçois tes pièces chez toi, partout en France. Pas de devis à attendre, pas d'échange d'e-mails : le plateau se prépare tout seul et le prix se calcule
           sur le poids réel de matière.
         </p>
         <div class="appels">
@@ -105,12 +105,12 @@ import AppelAtelier from '../components/AppelAtelier.vue';
         <article class="reference">
           <span class="index">P-02</span>
           <h3><RouterLink to="/pieces-de-rechange-3d">Pièces de rechange</RouterLink></h3>
-          <p>La poignée cassée, l'engrenage introuvable, le clips du lave-vaisselle que le fabricant ne vend plus.</p>
+          <p>La poignée cassée, l'engrenage introuvable, le clips en plastique que le fabricant ne vend plus.</p>
         </article>
         <article class="reference">
           <span class="index">P-03</span>
-          <h3>Prototypes</h3>
-          <p>Vérifier qu'une idée tient dans la main avant d'aller plus loin. Une version par semaine, pas par trimestre.</p>
+          <h3><RouterLink to="/prototype-petite-serie-3d">Prototypes et petites séries</RouterLink></h3>
+          <p>Vérifier qu'une idée tient dans la main avant d'aller plus loin. Puis en refaire dix, ou cinquante, au même prix au gramme.</p>
         </article>
         <article class="reference">
           <span class="index">P-04</span>
@@ -119,8 +119,8 @@ import AppelAtelier from '../components/AppelAtelier.vue';
         </article>
         <article class="reference">
           <span class="index">P-05</span>
-          <h3>Maquettes</h3>
-          <p>Architecture, décors, pièces de jeu : des volumes qu'on pose sur une table pour en discuter.</p>
+          <h3><RouterLink to="/impression-3d-en-ligne#usages">Maquettes et figurines</RouterLink></h3>
+          <p>Maquette d'architecture, décor, figurine, pièces de jeu de société : des volumes qu'on pose sur une table.</p>
         </article>
         <article class="reference">
           <span class="index">P-06</span>
@@ -213,7 +213,7 @@ import AppelAtelier from '../components/AppelAtelier.vue';
       <div class="deux">
         <div>
           <p class="etiquette">§ 05 — Prix</p>
-          <h2>Combien ça coûte</h2>
+          <h2>Combien coûte une impression 3D</h2>
           <p class="prix-geant">0,20 €<span class="unite"> / gramme de PLA</span></p>
           <p>
             0,20 € par gramme de PLA, calculé sur le poids réel de la pièce une fois préparée — pas sur son

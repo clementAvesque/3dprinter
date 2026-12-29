@@ -11,6 +11,7 @@
 // L'emplacement de photo reste vide tant qu'il n'y a pas de photo (components/Photo.vue).
 import Photo from '../components/Photo.vue';
 import AppelAtelier from '../components/AppelAtelier.vue';
+import PagesLiees from '../components/PagesLiees.vue';
 </script>
 
 <template>
@@ -157,6 +158,8 @@ import AppelAtelier from '../components/AppelAtelier.vue';
         </section>
       </div>
     </section>
+
+    <PagesLiees page="/boitier-sur-mesure-3d" />
 
     <section class="bande final">
       <h2>Ton boîtier est dessiné ?</h2>

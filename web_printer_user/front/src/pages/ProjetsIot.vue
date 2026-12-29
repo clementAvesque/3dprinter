@@ -6,6 +6,7 @@
 // la passerelle qui pilote l'imprimante de cette boutique (agent local, liaison mTLS sortante, serveur
 // sur Fly, interface de pilotage). Rien n'y est inventé, mais c'est à l'exploitant de confirmer ce qu'il
 // veut vendre. Le schéma d'architecture décrit ce système-là, pas un exemple générique.
+import PagesLiees from '../components/PagesLiees.vue';
 </script>
 
 <template>
@@ -197,6 +198,8 @@
         </section>
       </div>
     </section>
+
+    <PagesLiees page="/projets-iot" />
 
     <section class="bande final">
       <h2>Raconte-moi ton idée</h2>
